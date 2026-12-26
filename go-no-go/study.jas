@@ -1,0 +1,47 @@
+{
+  "version": "3",
+  "data": {
+    "uuid": "4b03f152-bc66-4d16-83fd-164703436be3",
+    "title": "Go/No-Go Task",
+    "description": "# Go/No-Go Task\n\nClick **Run** and use a physical keyboard. Press and release **Space** for X. For O, do nothing. Respond quickly and accurately. The demo has 8 practice trials with feedback, then 40 main trials without feedback (30 Go, 10 No-Go).\n\n## Settings\n\nIn Study Properties, paste this example into **Study JSON Input** to use F for A, withhold for B and run two blocks of 20.\n\n```json\n{\n  \"goStimulus\": \"A\",\n  \"noGoStimulus\": \"B\",\n  \"responseKey\": \"f\",\n  \"experimentalTrials\": 40,\n  \"blocks\": 2\n}\n```\n\nUse `{}` for the demo or `{\"profile\":\"research\"}` for four blocks of 40. Override any setting individually.\n\n- Use two distinct uppercase letters A–Z. The key can be Space or a lowercase letter.\n- **goFraction** defaults to 0.75. Choose a value between 0 and 1 that gives whole counts of both types in practice and each block. With 0.75, use multiples of four.\n- **practiceTrials** (8) accepts 2–100. **experimentalTrials** (40) accepts 2–1000 across **blocks** (1–20).\n- **stimulusDuration** (500 ms) and **responseTimeout** (1000 ms) both start at letter onset. The first mapped press counts even after the letter disappears, until the deadline. The response window must cover the display time. A response never shortens a trial.\n- **showPracticeFeedback** (true) enables **practiceFeedbackDuration** (600 ms) after the window. A blank **interTrialInterval** (250 ms) follows each trial. Times are whole milliseconds from 1 to 10000.\n- **fullscreen** (false) offers fullscreen when true. Each block is shuffled independently. Repeats are allowed. Set **seed** to an integer from 0 to 4294967295 to repeat the order with the same settings.\n\n## Editing\n\nOpen **index.html** in the study assets folder. Settings come first. Section 4 shows one trial and section 6 handles balance and scoring. Run the study to check changes and export it from JATOS.\n\n## Results\n\nOne JSON result is saved at the end. Closing early loses unsaved responses. The result includes settings, seed, trial order, interruptions and a main-only summary.\n\n- Go trials are **hits** or **omissions**. No-Go trials are **commissions** (false alarms) or **correct rejections**.\n- Each trial includes phase, zero-based trial and block indices, condition, stimulus, expected and actual key, outcome, correctness and reaction time from letter onset in milliseconds. No press gives null response and RT. Interrupted trials are flagged and retained.\n- Hit and omission rates use all main Go trials. False alarm rate uses all main No-Go trials. Mean hit RT is null if there are no hits.\n\n## Reference and licenses\n\nThis teaching variant follows the [Go/No-Go paradigm](https://www.hedtags.org/hed-resources/hed-task/tasks/hedtsk_go_no_go.html). Browser timing varies. The profiles are illustrative and have no clinical validation.\n\nOriginal code uses Apache 2.0. jsPsych 8.5.0 and the HTML keyboard response plugin 2.2.0 use MIT. See the included license files.\n\nCreated by the JATOS team.",
+    "groupStudy": false,
+    "groupSessionWriteScope": "SHARED",
+    "linearStudy": true,
+    "allowPreview": false,
+    "dirName": "go-no-go",
+    "comments": null,
+    "studyInput": "{\"profile\":\"demo\"}",
+    "endRedirectUrl": null,
+    "studyEntryMsg": null,
+    "componentList": [
+      {
+        "uuid": "032d4a11-6532-4939-931a-296f414b7d0b",
+        "title": "Go/No-Go Task",
+        "htmlFilePath": "index.html",
+        "reloadable": false,
+        "active": true,
+        "comments": null,
+        "componentInput": null
+      }
+    ],
+    "batchList": [
+      {
+        "uuid": "b21fd041-2694-4ea1-b3fa-271aec7e6ae0",
+        "title": "Default",
+        "active": true,
+        "maxActiveMembers": null,
+        "maxTotalMembers": null,
+        "maxTotalWorkers": null,
+        "comments": null,
+        "batchInput": null,
+        "allowedWorkerTypes": [
+          "PersonalSingle",
+          "GeneralMultiple",
+          "PersonalMultiple",
+          "Jatos"
+        ]
+      }
+    ],
+    "config": {}
+  }
+}

@@ -1,0 +1,262 @@
+{
+  "components": {
+    "root": {
+      "id": "root",
+      "title": "root",
+      "type": "lab.flow.Sequence",
+      "children": [
+        "intro",
+        "trials"
+      ],
+      "parameters": [],
+      "plugins": [],
+      "metadata": {
+        "title": "Eriksen Flanker",
+        "description": "",
+        "repository": "",
+        "contributors": ""
+      },
+      "messageHandlers": [
+        {
+          "title": "before:prepare",
+          "message": "before:prepare",
+          "code": "// The same defaults run in Builder preview and JATOS.\nconst input = window.flankerInput === undefined ? {} : window.flankerInput\nconst defaults = {\n  profile: 'demo', practiceTrials: 8, experimentalTrials: 32, blocks: 1,\n  fixationDuration: 350, responseTimeout: 1500, interTrialInterval: 300,\n  practiceFeedbackDuration: 600, leftKey: 'ArrowLeft', rightKey: 'ArrowRight'\n}\nif (!input || typeof input !== 'object' || Array.isArray(input)) throw Error('Use a JSON object.')\nfor (const name of Object.keys(input)) {\n  if (!Object.hasOwn(defaults, name)) throw Error('Unknown setting: ' + name)\n}\nconst research = input.profile === 'research' ? {experimentalTrials: 128, blocks: 4} : {}\nconst config = {...defaults, ...research, ...input}\nif (!['demo','research'].includes(config.profile)) throw Error('Choose demo or research.')\nfunction integer(name, min, max) {\n  const value = config[name]\n  if (!Number.isInteger(value) || value < min || value > max) {\n    throw Error(name + ' must be a whole number from ' + min + ' to ' + max + '.')\n  }\n}\ninteger('practiceTrials', 4, 80)\ninteger('experimentalTrials', 4, 400)\ninteger('blocks', 1, 10)\nfor (const name of ['fixationDuration','responseTimeout','interTrialInterval','practiceFeedbackDuration']) {\n  integer(name, 1, 10000)\n}\nif (config.practiceTrials % 4 || config.experimentalTrials % (4 * config.blocks)) {\n  throw Error('Use a multiple of four trials for practice and for each main block.')\n}\nfor (const key of [config.leftKey, config.rightKey]) {\n  if (typeof key !== 'string' || !/^(ArrowLeft|ArrowRight|[a-z])$/.test(key)) {\n    throw Error('Choose ArrowLeft, ArrowRight or a lowercase letter.')\n  }\n}\nif (config.leftKey === config.rightKey) throw Error('Choose two different keys.')\nwindow.flanker = {config, trials: [], interruptions: []}\n"
+        }
+      ]
+    },
+    "intro": {
+      "id": "intro",
+      "title": "Instructions",
+      "type": "lab.html.Screen",
+      "files": [],
+      "parameters": [],
+      "messageHandlers": [],
+      "responses": [
+        {
+          "event": "click",
+          "target": "button",
+          "filter": "",
+          "label": "continue"
+        }
+      ],
+      "content": "<article>\n<small>SELECTIVE ATTENTION</small>\n<h1>Eriksen Flanker Task</h1>\n<p>Look at the <strong>middle arrow</strong> in each row of five. Press the key for its direction. Ignore the four surrounding arrows.</p>\n<div class=\"examples\">\n<div><span>→→<b>→</b>→→</span>Press <kbd>${flanker.config.rightKey}</kbd></div>\n<div><span>→→<b>←</b>→→</span>Press <kbd>${flanker.config.leftKey}</kbd></div>\n</div>\n<p>After each +, respond as quickly and accurately as you can. The middle arrow will no longer be highlighted. Release the key between trials.</p>\n<p>You have ${flanker.config.responseTimeout / 1000} seconds per row.</p>\n<p class=\"note\">${flanker.config.practiceTrials} practice trials with feedback · ${flanker.config.experimentalTrials} main trials without feedback</p>\n<button>Start practice</button></article>"
+    },
+    "trials": {
+      "id": "trials",
+      "title": "Balanced arrow combinations",
+      "type": "lab.flow.Loop",
+      "files": [],
+      "parameters": [],
+      "messageHandlers": [
+        {
+          "title": "before:prepare",
+          "message": "before:prepare",
+          "code": "// Repeat all four combinations equally and shuffle each block independently.\nconst config = flanker.config\nconst combinations = this.options.templateParameters\nconst order = []\nconst addBlock = (phase, blockIndex, count) => {\n  const rows = []\n  for (let i = 0; i < count; i++) rows.push(combinations[i % 4])\n  for (const [position, row] of this.random.shuffle(rows).entries()) {\n    order.push({...row, phase, blockIndex, position, trialIndex: order.length})\n  }\n}\naddBlock('practice', 0, config.practiceTrials)\nfor (let block = 0; block < config.blocks; block++) {\n  addBlock('main', block, config.experimentalTrials / config.blocks)\n}\nthis.options.templateParameters = order\n"
+        }
+      ],
+      "responses": [],
+      "children": [
+        "trial"
+      ],
+      "sample": {
+        "mode": "sequential"
+      },
+      "templateParameters": {
+        "columns": [
+          {
+            "name": "arrows",
+            "type": "string"
+          },
+          {
+            "name": "target",
+            "type": "string"
+          },
+          {
+            "name": "condition",
+            "type": "string"
+          }
+        ],
+        "rows": [
+          [
+            "←←←←←",
+            "left",
+            "congruent"
+          ],
+          [
+            "→→→→→",
+            "right",
+            "congruent"
+          ],
+          [
+            "→→←→→",
+            "left",
+            "incongruent"
+          ],
+          [
+            "←←→←←",
+            "right",
+            "incongruent"
+          ]
+        ]
+      }
+    },
+    "trial": {
+      "id": "trial",
+      "title": "One trial",
+      "type": "lab.flow.Sequence",
+      "files": [],
+      "parameters": [],
+      "messageHandlers": [],
+      "responses": [],
+      "children": [
+        "pause",
+        "fixation",
+        "arrows",
+        "feedback",
+        "blank"
+      ]
+    },
+    "pause": {
+      "id": "pause",
+      "title": "Start a main block",
+      "type": "lab.html.Screen",
+      "files": [],
+      "parameters": [],
+      "messageHandlers": [
+        {
+          "title": "before:prepare",
+          "message": "before:prepare",
+          "code": "this.options.skip = this.parameters.phase !== 'main' || this.parameters.position !== 0"
+        }
+      ],
+      "responses": [
+        {
+          "event": "click",
+          "target": "button",
+          "filter": "",
+          "label": "continue"
+        }
+      ],
+      "content": "<article><h1>${this.parameters.blockIndex === 0 ? 'Practice complete' : 'Take a break'}</h1>\n<p>Block ${this.parameters.blockIndex + 1} of ${flanker.config.blocks}. Respond to the middle arrow. There is no feedback in this block.</p>\n<p>Left target <kbd>${flanker.config.leftKey}</kbd> &nbsp; Right target <kbd>${flanker.config.rightKey}</kbd></p><button>Start block</button></article>"
+    },
+    "fixation": {
+      "id": "fixation",
+      "title": "Fixation",
+      "type": "lab.html.Screen",
+      "files": [],
+      "parameters": [],
+      "messageHandlers": [
+        {
+          "title": "before:prepare",
+          "message": "before:prepare",
+          "code": "this.options.timeout = flanker.config.fixationDuration"
+        },
+        {
+          "title": "run",
+          "message": "run",
+          "code": "flanker.current = this.parameters.trialIndex\nflanker.interrupted = document.hidden || !document.hasFocus()"
+        }
+      ],
+      "responses": [],
+      "content": "<div class=\"fixation\">+</div>"
+    },
+    "arrows": {
+      "id": "arrows",
+      "title": "Respond to the middle arrow",
+      "type": "lab.html.Screen",
+      "files": [],
+      "parameters": [],
+      "messageHandlers": [
+        {
+          "title": "before:prepare",
+          "message": "before:prepare",
+          "code": "const config = flanker.config\nthis.options.timeout = config.responseTimeout\nthis.options.responses = {\n  ['keydown(' + config.leftKey + ')']: config.leftKey,\n  ['keydown(' + config.rightKey + ')']: config.rightKey\n}"
+        },
+        {
+          "title": "end",
+          "message": "end",
+          "code": "const row = this.parameters\nconst expected = row.target === 'left' ? flanker.config.leftKey : flanker.config.rightKey\nconst response = this.data.response ?? null\nflanker.trials.push({\n  phase: row.phase, trialIndex: row.trialIndex, blockIndex: row.blockIndex,\n  condition: row.condition, arrows: row.arrows, target: row.target,\n  expectedResponse: expected, response, correct: response === expected,\n  timedOut: response === null, rtMs: response === null ? null : this.data.duration,\n  interrupted: flanker.interrupted\n})\nflanker.current = null"
+        }
+      ],
+      "responses": [],
+      "content": "<div class=\"arrows\">${this.parameters.arrows}</div>"
+    },
+    "feedback": {
+      "id": "feedback",
+      "title": "Practice feedback",
+      "type": "lab.html.Screen",
+      "files": [],
+      "parameters": [],
+      "messageHandlers": [
+        {
+          "title": "before:prepare",
+          "message": "before:prepare",
+          "code": "this.options.timeout = flanker.config.practiceFeedbackDuration\nthis.options.skip = this.parameters.phase !== 'practice'"
+        },
+        {
+          "title": "before:run",
+          "message": "before:run",
+          "code": "const trial = flanker.trials.at(-1)\nconst error = trial.timedOut ? 'Too slow' : 'Incorrect'\nthis.options.content = trial.correct ? 'Correct' : error + ' · Correct key: ' + trial.expectedResponse"
+        }
+      ],
+      "responses": [],
+      "content": "Feedback"
+    },
+    "blank": {
+      "id": "blank",
+      "title": "Blank interval",
+      "type": "lab.html.Screen",
+      "files": [],
+      "parameters": [],
+      "messageHandlers": [
+        {
+          "title": "before:prepare",
+          "message": "before:prepare",
+          "code": "this.options.timeout = flanker.config.interTrialInterval"
+        }
+      ],
+      "responses": [],
+      "content": "<div></div>"
+    }
+  },
+  "version": [
+    20,
+    2,
+    4
+  ],
+  "files": {
+    "files": {
+      "index.html": {
+        "content": "data:text/html,%3C!doctype%20html%3E%0A%3Chtml%3E%0A%3Chead%3E%0A%20%20%3Cmeta%20charset%3D%22utf-8%22%3E%0A%20%20%3Ctitle%3EExperiment%3C%2Ftitle%3E%0A%20%20%3C!--%20viewport%20setup%20--%3E%0A%20%20%3Cmeta%20name%3D%22viewport%22%20content%3D%22width%3Ddevice-width%2C%20initial-scale%3D1%22%3E%0A%20%20%3C!--%20lab.js%20library%20and%20experiment%20code%20--%3E%0A%20%20%24%7B%20header%20%7D%0A%3C%2Fhead%3E%0A%3Cbody%3E%0A%20%20%3C!--%20If%20you'd%20rather%20have%20a%20container%20with%20a%20fixed%20width%0A%20%20%20%20%20%20%20and%20variable%20height%2C%20try%20removing%20the%20fullscreen%20class%20below%20--%3E%0A%20%20%3Cdiv%20class%3D%22container%20fullscreen%22%20data-labjs-section%3D%22main%22%3E%0A%20%20%20%20%3Cmain%20class%3D%22content-vertical-center%20content-horizontal-center%22%3E%0A%20%20%20%20%20%20%3Cdiv%3E%0A%20%20%20%20%20%20%20%20%3Ch2%3ELoading%20Experiment%3C%2Fh2%3E%0A%20%20%20%20%20%20%20%20%3Cp%3EThe%20experiment%20is%20loading%20and%20should%20start%20in%20a%20few%20seconds%3C%2Fp%3E%0A%20%20%20%20%20%20%3C%2Fdiv%3E%0A%20%20%20%20%3C%2Fmain%3E%0A%20%20%3C%2Fdiv%3E%0A%3C%2Fbody%3E%0A%3C%2Fhtml%3E%0A",
+        "source": "library"
+      },
+      "style.css": {
+        "content": "data:text/css,body%20%7B%20margin%3A%200%3B%20background%3A%20white%3B%20color%3A%20%23192b42%3B%20font%3A%2019px%2F1.5%20system-ui%2C%20sans-serif%20%7D%0A%5Bdata-labjs-section%3D%22main%22%5D%20%7B%20display%3A%20grid%3B%20place-items%3A%20center%3B%20min-height%3A%20100vh%20%7D%0Aarticle%20%7B%20width%3A%20min(660px%2C%2090vw)%3B%20margin%3A%2032px%20auto%2070px%3B%20text-align%3A%20left%20%7D%0Asmall%2C%20.note%20%7B%20font-weight%3A%20600%3B%20color%3A%20%2349647a%3B%20font-size%3A%2016px%20%7D%0Ah1%20%7B%20font-size%3A%2038px%3B%20letter-spacing%3A%20-1px%3B%20margin%3A%204px%200%20%7D%0Ap%20%7B%20margin%3A%2014px%200%20%7D%0A.examples%20%7B%20display%3A%20flex%3B%20gap%3A%2014px%3B%20margin%3A%2024px%200%20%7D%0A.examples%20div%20%7B%20flex%3A%201%3B%20text-align%3A%20center%3B%20padding%3A%2014px%3B%20border%3A%201px%20solid%20%23ccd7e2%3B%20border-radius%3A%209px%20%7D%0A.examples%20span%2C%20.arrows%2C%20.fixation%20%7B%20font%3A%2052px%2F1.4%20%22DejaVu%20Sans%20Mono%22%2C%20monospace%3B%20white-space%3A%20pre%20%7D%0A.examples%20span%20%7B%20display%3A%20block%3B%20font-size%3A%2040px%3B%20margin-bottom%3A%2010px%20%7D%0A.examples%20b%20%7B%20color%3A%20%23005eb8%3B%20background%3A%20%23e6f2ff%3B%20border-radius%3A%204px%3B%20font-weight%3A%20normal%20%7D%0Akbd%20%7B%20background%3A%20%23eff3f8%3B%20padding%3A%203px%208px%3B%20border-radius%3A%205px%3B%20font%3A%20bold%2017px%20monospace%20%7D%0Abutton%20%7B%20border%3A%200%3B%20border-radius%3A%208px%3B%20padding%3A%2013px%2024px%3B%20background%3A%20%23163f73%3B%20color%3A%20white%3B%20font%3A%20600%2018px%20system-ui%3B%20cursor%3A%20pointer%20%7D%0Abutton%3Ahover%20%7B%20background%3A%20%23235691%20%7D%0A",
+        "source": "library"
+      }
+    },
+    "bundledFiles": {
+      "lib/lab.js": {
+        "type": "application/javascript"
+      },
+      "lib/lab.js.map": {
+        "type": "text/plain"
+      },
+      "lib/lab.fallback.js": {
+        "type": "application/javascript"
+      },
+      "lib/lab.legacy.js": {
+        "type": "application/javascript"
+      },
+      "lib/lab.legacy.js.map": {
+        "type": "text/plain"
+      },
+      "lib/lab.css": {
+        "type": "text/css"
+      },
+      "lib/loading.svg": {
+        "type": "image/svg+xml"
+      }
+    }
+  }
+}

@@ -1,0 +1,257 @@
+---
+API: 3
+OpenSesame: 4.1.25
+---
+set title "Visual Search"
+set start experiment
+set width 1024
+set height 768
+set foreground "#19334b"
+set background "#f8fafc"
+set font_family sans
+set font_size 24
+set canvas_backend osweb
+set clock_backend osweb
+set color_backend osweb
+set keyboard_backend osweb
+set mouse_backend osweb
+set sampler_backend osweb
+
+define sequence experiment
+	run settings True
+	run instructions True
+	run practice True
+	run ready True
+	run main True
+
+define inline_javascript settings
+	___prepare__
+	// Defaults also work in OpenSesame's browser preview.
+	{
+	    const input = window.jatos ? jatos.studyJsonInput || {} : {}
+	    vars.repetitions = input.repetitions || 2
+	    vars.timeout_ms = input.timeoutMs || 2500
+	}
+	__end__
+	set _run ""
+
+define sketchpad instructions
+	set duration keypress
+	draw textline text="Visual Search" font_size=44 font_bold=yes x=0 y=-235
+	draw textline text="Look for a red circle among the other shapes." x=0 y=-152
+	draw rect x=-166 y=-81 w=52 h=52 fill=1 color="#d73344"
+	draw circle x=0 y=-55 r=26 fill=1 color="#d73344"
+	draw circle x=140 y=-55 r=26 fill=1 color="#2165c4"
+	draw textline text="F   No red circle" font_bold=yes x=-173 y=48
+	draw textline text="J   Red circle present" font_bold=yes x=173 y=48
+	draw textline text="Respond as quickly and accurately as you can." x=0 y=126
+	draw textline text="Press any key for 12 practice trials with feedback." color="#2165a3" x=0 y=228
+
+define sketchpad ready
+	set duration keypress
+	draw textline text="Practice complete" font_size=38 x=0 y=-120
+	draw textline text="F   No red circle       •       J   Red circle present" x=0 y=-20
+	draw textline text="There is no feedback from now on." x=0 y=60
+	draw textline text="Press any key to begin." x=0 y=140
+
+define loop practice
+	set cycles 12
+	set repeat 1
+	set order random
+	set item trial
+	set column_order "phase;condition;set_size;target"
+	setcycle 0 phase practice
+	setcycle 0 condition feature
+	setcycle 0 set_size 4
+	setcycle 0 target absent
+	setcycle 1 phase practice
+	setcycle 1 condition feature
+	setcycle 1 set_size 4
+	setcycle 1 target present
+	setcycle 2 phase practice
+	setcycle 2 condition feature
+	setcycle 2 set_size 8
+	setcycle 2 target absent
+	setcycle 3 phase practice
+	setcycle 3 condition feature
+	setcycle 3 set_size 8
+	setcycle 3 target present
+	setcycle 4 phase practice
+	setcycle 4 condition feature
+	setcycle 4 set_size 12
+	setcycle 4 target absent
+	setcycle 5 phase practice
+	setcycle 5 condition feature
+	setcycle 5 set_size 12
+	setcycle 5 target present
+	setcycle 6 phase practice
+	setcycle 6 condition conjunction
+	setcycle 6 set_size 4
+	setcycle 6 target absent
+	setcycle 7 phase practice
+	setcycle 7 condition conjunction
+	setcycle 7 set_size 4
+	setcycle 7 target present
+	setcycle 8 phase practice
+	setcycle 8 condition conjunction
+	setcycle 8 set_size 8
+	setcycle 8 target absent
+	setcycle 9 phase practice
+	setcycle 9 condition conjunction
+	setcycle 9 set_size 8
+	setcycle 9 target present
+	setcycle 10 phase practice
+	setcycle 10 condition conjunction
+	setcycle 10 set_size 12
+	setcycle 10 target absent
+	setcycle 11 phase practice
+	setcycle 11 condition conjunction
+	setcycle 11 set_size 12
+	setcycle 11 target present
+	run trial
+
+define loop main
+	set cycles 12
+	set repeat "{repetitions}"
+	set order random
+	set item trial
+	set column_order "phase;condition;set_size;target"
+	setcycle 0 phase main
+	setcycle 0 condition feature
+	setcycle 0 set_size 4
+	setcycle 0 target absent
+	setcycle 1 phase main
+	setcycle 1 condition feature
+	setcycle 1 set_size 4
+	setcycle 1 target present
+	setcycle 2 phase main
+	setcycle 2 condition feature
+	setcycle 2 set_size 8
+	setcycle 2 target absent
+	setcycle 3 phase main
+	setcycle 3 condition feature
+	setcycle 3 set_size 8
+	setcycle 3 target present
+	setcycle 4 phase main
+	setcycle 4 condition feature
+	setcycle 4 set_size 12
+	setcycle 4 target absent
+	setcycle 5 phase main
+	setcycle 5 condition feature
+	setcycle 5 set_size 12
+	setcycle 5 target present
+	setcycle 6 phase main
+	setcycle 6 condition conjunction
+	setcycle 6 set_size 4
+	setcycle 6 target absent
+	setcycle 7 phase main
+	setcycle 7 condition conjunction
+	setcycle 7 set_size 4
+	setcycle 7 target present
+	setcycle 8 phase main
+	setcycle 8 condition conjunction
+	setcycle 8 set_size 8
+	setcycle 8 target absent
+	setcycle 9 phase main
+	setcycle 9 condition conjunction
+	setcycle 9 set_size 8
+	setcycle 9 target present
+	setcycle 10 phase main
+	setcycle 10 condition conjunction
+	setcycle 10 set_size 12
+	setcycle 10 target absent
+	setcycle 11 phase main
+	setcycle 11 condition conjunction
+	setcycle 11 set_size 12
+	setcycle 11 target present
+	run trial
+
+define sequence trial
+	run fixation True
+	run search_display True
+	run answer True
+	run score True
+	run practice_feedback "phase == 'practice'"
+	run log_trial True
+	run blank True
+
+define sketchpad fixation
+	set duration 350
+	draw textline text="+" font_size=36 x=0 y=0
+
+define inline_javascript search_display
+	___prepare__
+	{
+	    // Draw each shape in a different cell of a 4 by 4 grid.
+	    const cells = []
+	    for (const x of [-240, -80, 80, 240]) {
+	        for (const y of [-210, -70, 70, 210]) cells.push({x, y})
+	    }
+
+	    const display = Canvas()
+	    const layout = []
+	    const present = vars.target === 'present'
+	    vars.expected = present ? 'j' : 'f'
+
+	    // Alternate distractors, choosing the first color at random.
+	    let square = Math.random() < 0.5
+	    for (let i = 0; i < vars.set_size; i++) {
+	        const index = Math.floor(Math.random() * cells.length)
+	        const {x, y} = cells.splice(index, 1)[0]
+	        if (i === 0 && present) {
+	            display.circle({x, y, r: 24, fill: true, color: '#d73344'})
+	            layout.push(['red circle', x, y])
+	        } else if (vars.condition === 'conjunction' && square) {
+	            display.rect({x: x-24, y: y-24, w: 48, h: 48, fill: true, color: '#d73344'})
+	            layout.push(['red square', x, y])
+	        } else {
+	            display.circle({x, y, r: 24, fill: true, color: '#2165c4'})
+	            layout.push(['blue circle', x, y])
+	        }
+	        square = !square
+	    }
+	    vars.layout = JSON.stringify(layout)
+	    persistent.display = display
+	}
+	__end__
+	___run__
+	persistent.display.show()
+	__end__
+
+define keyboard_response answer
+	set allowed_responses "f;j"
+	set correct_response "{expected}"
+	set timeout "{timeout_ms}"
+	set flush yes
+
+define inline_javascript score
+	set _prepare ""
+	___run__
+	if (vars.response === 'None') {
+	    vars.message = 'Too slow'
+	} else {
+	    vars.message = vars.correct ? 'Correct' : 'Incorrect'
+	}
+	__end__
+
+define feedback practice_feedback
+	set reset_variables no
+	set duration 650
+	draw textline text="{message}" font_size=32 x=0 y=-40
+	draw textline text="Red circle {target}" x=0 y=35
+
+define logger log_trial
+	set auto_log no
+	log phase
+	log condition
+	log set_size
+	log target
+	log layout
+	log expected
+	log response
+	log correct
+	log response_time
+	log timeout_ms
+
+define sketchpad blank
+	set duration 300

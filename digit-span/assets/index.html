@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Digit Span</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="jatos.js"></script>
+  <script src="lab.js"></script>
+</head>
+<body>
+  <main data-labjs-section="main">Connecting to JATOS…</main>
+  <!-- The experiment is exported from Digit-Span.study.json in lab.js Builder. -->
+  <script src="script.js"></script>
+  <script>
+    const main = document.querySelector('main')
+    const startup = setTimeout(() => {
+      main.textContent = 'Check the JATOS connection and Study JSON Input.'
+    }, 15000)
+
+    jatos.onLoad(async () => {
+      clearTimeout(startup)
+      if (innerWidth < 600 || innerHeight < 450 || matchMedia('(pointer: coarse) and (hover: none)').matches) {
+        main.textContent = 'Use a desktop with a physical keyboard and a window at least 600 × 450 pixels.'
+        return
+      }
+
+      window.spanInput = jatos.studyJsonInput
+      try {
+        await study.prepare()
+      } catch (error) {
+        main.textContent = 'Cannot prepare the study. ' + error.message
+        return
+      }
+
+      let withdrawn = false
+      jatos.addAbortButton({
+        text: 'Withdraw',
+        confirmText: 'Stop and discard this run?',
+        tooltip: 'Stop and discard this run',
+        action() {
+          withdrawn = true
+          button.remove()
+          study.end('withdrawal')
+          main.textContent = 'Withdrawing…'
+          jatos.abortStudy('Participant withdrew')
+        }
+      })
+      const button = document.querySelector('[title="Stop and discard this run"]')
+      button.setAttribute('role', 'button')
+      button.tabIndex = 0
+      button.onkeydown = event => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          button.click()
+        }
+      }
+
+      const start = performance.now()
+      function record(event) {
+        spanTask.interrupted = true
+        spanTask.interruptions.push({
+          event, trialIndex: spanTask.current ?? null, elapsedMs: performance.now() - start
+        })
+      }
+      window.addEventListener('blur', () => record('blur'))
+      document.addEventListener('visibilitychange', () => record(document.visibilityState))
+      button.addEventListener('click', () => {
+        if (!withdrawn) record('withdrawal cancelled')
+      })
+
+      study.on('end', async () => {
+        if (withdrawn) return
+        button.remove()
+        main.textContent = 'Saving responses…'
+        const {config, trials, interruptions} = spanTask
+        const result = {
+          study: 'digit-span', studyVersion: '0.1', schemaVersion: 1,
+          framework: {name: 'lab.js', version: '20.2.4'},
+          status: 'completed', config, trials, interruptions, summary: summarize(trials)
+        }
+        try {
+          if (trials.length !== 2 * (1 + (config.maxLength - config.minLength + 1) * config.repetitions)) {
+            throw Error('Incomplete run')
+          }
+          // Send the JSON once. Ending with a second payload would append it.
+          const save = jatos.submitResultData(result)
+          if (!save?.then) throw Error('Submission unavailable')
+          await save
+          const end = jatos.endStudyWithoutRedirect(true)
+          if (!end?.then) throw Error('Completion unavailable')
+          await end
+          main.textContent = 'Task complete. Thank you! You can close this window.'
+        } catch {
+          main.textContent = 'Saving or completion could not be confirmed. Please contact the researcher.'
+        }
+      })
+      await study.run()
+    })
+
+    // Report the longest list recalled exactly at least once in each direction.
+    function summarize(trials) {
+      const summary = {}
+      for (const direction of ['Forward', 'Backward']) {
+        const rows = trials.filter(t => t.phase === 'main' && t.direction === direction)
+        const hits = rows.filter(t => t.correct)
+        summary[direction] = {
+          n: rows.length, correct: hits.length, accuracy: hits.length / rows.length,
+          span: hits.length ? Math.max(...hits.map(t => t.length)) : null
+        }
+      }
+      return summary
+    }
+  </script>
+</body>
+</html>

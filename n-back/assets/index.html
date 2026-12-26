@@ -1,0 +1,446 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>N-Back Task</title>
+    <style>
+      * { box-sizing: border-box; }
+      body { margin: 0; color: #192b42; background: white; font: 19px/1.5 system-ui, sans-serif; }
+      main { min-height: 100vh; display: grid; place-items: center; outline: none; }
+      article { text-align: left; width: min(660px, 92vw); margin: 48px auto; padding: 12px; }
+      h1 { font-size: 38px; letter-spacing: -1px; margin: 4px 0; }
+      p { margin: 12px 0; }
+      small { font-weight: 650; color: #49647a; }
+      .keys { display: flex; gap: 10px; flex-wrap: wrap; margin: 22px 0; }
+      .keys > div { flex: 1; padding: 14px; border: 1px solid #ccd7e2; border-radius: 9px; text-align: center; }
+      .letters { display: flex; justify-content: center; gap: 5px; margin-bottom: 12px }
+      .letters span { padding: 5px 8px; font: bold 28px monospace; color: #647487 }
+      .letters span:first-child, .letters span:last-child { background: #e6f2ff; color: #163f73; border-radius: 5px }
+      .warmup { position: absolute; width: 100%; left: 0; color: #49647a; font: 16px system-ui }
+      kbd { display: inline-block; color: #192b42; background: #eff3f8; padding: 3px 10px; border-radius: 5px; font: bold 18px monospace; }
+      button { border: 0; border-radius: 8px; padding: 13px 24px; background: #163f73; color: white; font: 600 18px system-ui; cursor: pointer; margin: 10px 0; }
+      button:hover { background: #235691; }
+      .stim { font: bold 60px Arial, sans-serif; }
+      .jspsych-content { text-align: center; }
+    </style>
+    <script src="jatos.js"></script>
+    <script src="jspsych.js"></script>
+    <script src="keyboard.js"></script>
+  </head>
+  <body>
+    <main>Connecting to JATOS…</main>
+    <script type="module">
+      // 1. Study settings
+      // Edit these defaults, or override individual settings in JATOS Study JSON Input.
+      const defaults = {
+        n: 2, // Compare with the letter this many positions back.
+        alphabet: ['B', 'D', 'F', 'G', 'H', 'K', 'L', 'T'],
+        matchKey: 'j',
+        nonMatchKey: 'f',
+        targetFraction: 0.25,
+
+        // Each block also starts with n unscored letters.
+        practiceScorableTrials: 8,
+        scorableTrialsPerBlock: 32,
+        blocks: 1,
+
+        // Display time and response time both start at letter onset.
+        stimulusDuration: 500,
+        responseTimeout: 2000,
+        interTrialInterval: 250,
+        practiceFeedbackDuration: 600,
+        showPracticeFeedback: true,
+        profile: 'demo',
+        fullscreen: false,
+        seed: null, // Use an integer to repeat an order.
+      }
+
+      const research = { scorableTrialsPerBlock: 48, blocks: 3 }
+
+      // 2. Run the study: instructions, practice, main blocks, then save.
+      const main = document.querySelector('main')
+      const message = (text) => {
+        main.textContent = text
+      }
+      const startup = setTimeout(
+        () => message('Unable to start. Check the JATOS connection and Study JSON Input.'),
+        15000,
+      )
+
+      jatos.onLoad(async () => {
+        clearTimeout(startup)
+        let settings
+        try {
+          settings = configure(jatos.studyJsonInput)
+        } catch (error) {
+          return message('Study configuration error. ' + error.message)
+        }
+        if (
+          innerWidth < 600 ||
+          innerHeight < 450 ||
+          matchMedia('(pointer: coarse) and (hover: none)').matches
+        ) {
+          return message('Use a desktop with a physical keyboard and a window at least 600 × 450 pixels.')
+        }
+        const seed = settings.seed ?? crypto.getRandomValues(new Uint32Array(1))[0]
+        const trials = schedule(settings, seed)
+        let currentTrial = null
+        const interruptions = []
+        let withdrawn = false
+        message('')
+        const jsPsych = initJsPsych({ display_element: main })
+        const timeline = []
+        const start = performance.now()
+        trackInterruptions()
+        jatos.addAbortButton({
+          text: 'Withdraw',
+          confirmText: 'Stop and discard this run?',
+          tooltip: 'Stop and discard this run',
+          msg: 'Participant withdrew',
+          action: withdraw,
+        })
+        // JATOS 3.11 appends a div. Make it keyboard accessible too.
+        const button = document.querySelector('div[title="Stop and discard this run"]')
+        button.setAttribute('role', 'button')
+        button.tabIndex = 0
+        button.onkeydown = event => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault()
+            button.click()
+          }
+        }
+        button.addEventListener('click', () => {
+          if (!withdrawn) {
+            record('withdrawal cancelled')
+            main.focus()
+          }
+        })
+
+        // Start with practice, then let participants start each main block when ready.
+        showInstructions()
+        let lastBlock = -1
+        for (const trial of trials) {
+          if (trial.phase === 'main' && trial.blockIndex !== lastBlock) {
+            lastBlock = trial.blockIndex
+            const heading = lastBlock === 0 ? 'Practice complete' : 'Take a break'
+            screen(`
+              <h1>${heading}</h1>
+              <p>Block ${lastBlock + 1} of ${settings.blocks}.
+                 Start fresh. Ignore the previous sequence. There is no feedback in this block.</p>
+              ${reminder()}`, 'Start block')
+          }
+          addTrial(trial)
+        }
+
+        await jsPsych.run(timeline)
+        if (withdrawn) return
+        button.remove()
+        if (document.fullscreenElement) await document.exitFullscreen().catch(() => {})
+        await saveResults()
+
+        // 3. Use the actual letters and keys in the examples.
+        function reminder() {
+          const { n, matchKey, nonMatchKey } = settings
+          const warmup = n === 1 ? 'letter' : n + ' letters'
+          return `<p>Remember the first ${warmup} without pressing a key.
+            Then press <kbd>${matchKey.toUpperCase()}</kbd> for a match or
+            <kbd>${nonMatchKey.toUpperCase()}</kbd> for a different letter.</p>`
+        }
+
+        function example(match) {
+          const { alphabet, n, matchKey, nonMatchKey } = settings
+          const letters = []
+          for (let i = 0; i < n; i++) letters.push(alphabet[i % alphabet.length])
+          letters.push(match ? alphabet[0] : alphabet[1])
+          const key = match ? matchKey : nonMatchKey
+          return `<div>
+            <div class="letters">${letters.map(letter => `<span>${letter}</span>`).join('')}</div>
+            ${match ? 'Match' : 'Different'} · Press <kbd>${key.toUpperCase()}</kbd>
+          </div>`
+        }
+
+        function showInstructions() {
+          const { n, responseTimeout, practiceScorableTrials, scorableTrialsPerBlock, blocks } = settings
+          const distance = n === 1 ? 'one position' : n + ' positions'
+          screen(`
+            <small>WORKING MEMORY</small>
+            <h1>${n}-Back Task</h1>
+            <p>Letters appear one at a time. Compare each new letter with the one
+              <strong>${distance} back</strong>.</p>
+            ${reminder()}
+            <p>For the last letter in each example, compare the two highlighted letters.</p>
+            <div class="keys">${example(true)}${example(false)}</div>
+            <p>Keep updating your memory, even after a mistake. Respond quickly and
+              accurately within ${responseTimeout / 1000} seconds of each letter appearing.
+              The pace stays the same when you press a key.</p>
+            <small>${practiceScorableTrials} practice comparisons
+              ${settings.showPracticeFeedback ? 'with feedback' : 'without feedback'} ·
+              ${blocks * scorableTrialsPerBlock} main comparisons without feedback</small><br>`,
+            'Start practice', settings.fullscreen)
+        }
+
+        // 4. Present one letter. A keypress never ends the trial early.
+        function addTrial(trial) {
+          const feedback = trial.phase === 'practice' && !trial.warmup && settings.showPracticeFeedback
+          const hint = trial.warmup ? '<div class="warmup">Remember only</div>' : ''
+          timeline.push({
+            type: jsPsychHtmlKeyboardResponse,
+            stimulus: `<div class="stim">${trial.letter}</div>${hint}`,
+            choices: [settings.matchKey, settings.nonMatchKey],
+            stimulus_duration: settings.stimulusDuration,
+            trial_duration: settings.responseTimeout,
+            response_ends_trial: false,
+            post_trial_gap: feedback ? 0 : settings.interTrialInterval,
+            on_start() {
+              currentTrial = trial
+              trial.interrupted = document.hidden || !document.hasFocus()
+            },
+            on_finish(data) {
+              currentTrial = null
+              trial.response = data.response
+              trial.rtMs = data.rt
+              // Preserve any warm-up keypress, but never score it.
+              trial.timedOut = !trial.warmup && data.response === null
+              trial.correct = trial.warmup ? null : data.response === trial.expectedResponse
+            }
+          })
+
+          if (feedback) {
+            timeline.push({
+              type: jsPsychHtmlKeyboardResponse,
+              choices: 'NO_KEYS',
+              trial_duration: settings.practiceFeedbackDuration,
+              post_trial_gap: settings.interTrialInterval,
+              stimulus() {
+                const verdict = trial.timedOut ? 'Too slow' : trial.correct ? 'Correct' : 'Incorrect'
+                const relation = trial.target ? 'matches' : 'differs from'
+                return `${verdict} · ${trial.letter} ${relation} ${trial.nBackLetter}
+                  · <kbd>${trial.expectedResponse.toUpperCase()}</kbd>`
+              }
+            })
+          }
+        }
+
+        // 5. Save all trials once the participant finishes.
+        async function saveResults() {
+          message('Saving your responses…')
+          const result = {
+            schemaVersion: 1,
+            study: 'n-back',
+            studyVersion: '0.1',
+            status: 'completed',
+            framework: { name: 'jsPsych', version: jsPsych.version() },
+            config: settings,
+            randomization: { seed, algorithm: 'Mulberry32' },
+            trials,
+            interruptions,
+            summary: summarize(trials),
+          }
+          try {
+            // On 3.11.3 the end method appends any payload. Submit exactly once.
+            const save = jatos.submitResultData(result)
+            if (!save?.then) throw new Error('Submission unavailable')
+            await save
+            const end = jatos.endStudyWithoutRedirect(true)
+            if (!end?.then) throw new Error('Completion unavailable')
+            await end
+            message('Task complete. Thank you! You can close this window.')
+          } catch {
+            message(
+              'Saving or completion could not be confirmed. Please contact the researcher before closing.',
+            )
+          }
+        }
+
+        // Screen controls, interruptions and withdrawal
+        function screen(html, label, fullscreen = false) {
+          const option = fullscreen ? '<label><input type="checkbox"> Use fullscreen</label><br>' : ''
+          timeline.push({
+            type: jsPsychHtmlKeyboardResponse,
+            choices: 'NO_KEYS',
+            stimulus: `<article>${html}${option}<button>${label}</button></article>`,
+            on_load() {
+              const button = main.querySelector('button')
+              button.onclick = async () => {
+                button.disabled = true
+                if (main.querySelector('input')?.checked) {
+                  try {
+                    await document.documentElement.requestFullscreen()
+                  } catch {
+                    record('fullscreen denied')
+                  }
+                }
+                if (!withdrawn) jsPsych.finishTrial()
+              }
+            },
+          })
+        }
+
+        function record(event) {
+          interruptions.push({
+            event,
+            trialIndex: currentTrial?.trialIndex ?? null,
+            elapsedMs: performance.now() - start,
+          })
+          if (currentTrial) currentTrial.interrupted = true
+        }
+
+        function trackInterruptions() {
+          window.addEventListener('blur', () => record('blur'))
+          document.addEventListener('visibilitychange', () => record(document.visibilityState))
+          document.addEventListener('fullscreenchange', () =>
+            record(document.fullscreenElement ? 'fullscreen' : 'exit'),
+          )
+        }
+
+        async function withdraw(reason) {
+          withdrawn = true
+          button.remove()
+          jsPsych.abortExperiment()
+          message('Withdrawing…')
+          try {
+            await jatos.abortStudy(reason)
+          } catch {
+            message('Withdrawal could not be confirmed. Close this window and contact the researcher.')
+          }
+        }
+      })
+
+      // 6. How we balance trials and calculate scores
+      function schedule(settings, seed) {
+        const { n, alphabet, targetFraction, matchKey, nonMatchKey } = settings
+        const shuffle = makeShuffle(seed)
+        const trials = []
+
+        function addBlock(phase, blockIndex, count) {
+          // Choose the exact number of matches before selecting any letters.
+          const targets = []
+          const matchCount = Math.round(count * targetFraction)
+          for (let i = 0; i < count; i++) targets.push(i < matchCount)
+          shuffle(targets)
+
+          // A fresh history prevents comparisons across block boundaries.
+          const history = []
+          for (let position = 0; position < n + count; position++) {
+            const warmup = position < n
+            const nBackLetter = warmup ? null : history[position - n]
+            const target = warmup ? null : targets[position - n]
+            let letter = nBackLetter
+            if (!target) {
+              // Exclude the comparison letter to prevent accidental matches.
+              const choices = alphabet.filter(item => item !== nBackLetter)
+              letter = shuffle(choices)[0]
+            }
+            history.push(letter)
+            let expectedResponse = null
+            if (!warmup) expectedResponse = target ? matchKey : nonMatchKey
+            trials.push({
+              phase, blockIndex, position, trialIndex: trials.length,
+              n, warmup, letter, nBackLetter, target, expectedResponse
+            })
+          }
+        }
+
+        addBlock('practice', 0, settings.practiceScorableTrials)
+        for (let block = 0; block < settings.blocks; block++) {
+          addBlock('main', block, settings.scorableTrialsPerBlock)
+        }
+        return trials
+      }
+
+      function summarize(trials) {
+        const scored = trials.filter(t => t.phase === 'main' && !t.warmup)
+        const matches = scored.filter(t => t.target)
+        const different = scored.filter(t => !t.target)
+        const hits = matches.filter(t => t.correct).length
+        const correctRejections = different.filter(t => t.correct).length
+        const falseAlarms = different.filter(t => !t.correct && !t.timedOut).length
+        const correct = scored.filter(t => t.correct)
+        let totalRt = 0
+        for (const trial of correct) totalRt += trial.rtMs
+        return {
+          scoredTrials: scored.length, targets: matches.length, nonTargets: different.length,
+          hits, correctRejections, falseAlarms,
+          omissions: scored.filter(t => t.timedOut).length,
+          accuracy: correct.length / scored.length,
+          hitRate: hits / matches.length,
+          correctRejectionRate: correctRejections / different.length,
+          falseAlarmRate: falseAlarms / different.length,
+          meanCorrectRtMs: correct.length ? totalRt / correct.length : null
+        }
+      }
+
+      // Check the settings before showing any trials.
+      function configure(input = {}) {
+        if (!input || typeof input !== 'object' || Array.isArray(input)) throw Error('Use a JSON object.')
+        for (const name of Object.keys(input)) {
+          if (!Object.hasOwn(defaults, name)) throw Error('Unknown setting: ' + name)
+        }
+        const profile = (input.profile ?? defaults.profile) === 'research' ? research : {}
+        const settings = { ...defaults, ...profile, ...input }
+        if (!['demo', 'research'].includes(settings.profile)) throw Error('Choose demo or research.')
+
+        function integer(name, min, max) {
+          const value = settings[name]
+          if (!Number.isInteger(value) || value < min || value > max) {
+            throw Error(`${name} must be a whole number from ${min} to ${max}.`)
+          }
+        }
+        integer('practiceScorableTrials', 2, 100)
+        integer('scorableTrialsPerBlock', 2, 200)
+        integer('blocks', 1, 20)
+        integer('stimulusDuration', 1, 10000)
+        integer('responseTimeout', settings.stimulusDuration, 10000)
+        integer('interTrialInterval', 1, 10000)
+        integer('practiceFeedbackDuration', 1, 10000)
+        if (settings.seed !== null) integer('seed', 0, 4294967295)
+
+        for (const name of ['fullscreen', 'showPracticeFeedback']) {
+          if (typeof settings[name] !== 'boolean') throw Error(name + ' must be true or false.')
+        }
+        integer('n', 1, 5)
+        const { alphabet, matchKey, nonMatchKey, targetFraction } = settings
+        if (!Array.isArray(alphabet) || alphabet.length < 2 ||
+            !alphabet.every(letter => typeof letter === 'string' && /^[A-Z]$/.test(letter)) ||
+            new Set(alphabet).size !== alphabet.length) {
+          throw Error('Use an array of at least two distinct uppercase letters A–Z.')
+        }
+        for (const key of [matchKey, nonMatchKey]) {
+          if (typeof key !== 'string' || !/^[a-z]$/.test(key)) throw Error('Use lowercase letter keys.')
+        }
+        if (matchKey === nonMatchKey) throw Error('Use two different response keys.')
+        if (typeof targetFraction !== 'number' || !(targetFraction > 0 && targetFraction < 1)) {
+          throw Error('targetFraction must be between 0 and 1.')
+        }
+        for (const count of [settings.practiceScorableTrials, settings.scorableTrialsPerBlock]) {
+          const matches = count * targetFraction
+          const rounded = Math.round(matches)
+          if (rounded < 1 || rounded >= count || Math.abs(matches - rounded) > 1e-10) {
+            throw Error('Choose counts and a targetFraction giving whole numbers of matches and nonmatches in each block.')
+          }
+        }
+        return settings
+      }
+
+      function makeShuffle(seed) {
+        // Mulberry32, with a separate state from jsPsych and the rest of the page.
+        function random() {
+          seed = (seed + 0x6d2b79f5) >>> 0
+          let x = Math.imul(seed ^ (seed >>> 15), seed | 1)
+          x ^= x + Math.imul(x ^ (x >>> 7), x | 61)
+          return ((x ^ (x >>> 14)) >>> 0) / 4294967296
+        }
+        return function shuffle(items) {
+          for (let i = items.length - 1; i > 0; i--) {
+            const j = Math.floor(random() * (i + 1))
+            const saved = items[i]
+            items[i] = items[j]
+            items[j] = saved
+          }
+          return items
+        }
+      }
+    </script>
+  </body>
+</html>

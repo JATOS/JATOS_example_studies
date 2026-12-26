@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Eriksen Flanker Task</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="jatos.js"></script>
+  <script src="lab.js"></script>
+</head>
+<body>
+  <main data-labjs-section="main">Connecting to JATOS…</main>
+  <!-- The experiment is exported from Flanker.study.json in lab.js Builder. -->
+  <script src="script.js"></script>
+  <script>
+    const main = document.querySelector('main')
+    const startup = setTimeout(() => {
+      main.textContent = 'Check the JATOS connection and Study JSON Input.'
+    }, 15000)
+
+    jatos.onLoad(async () => {
+      clearTimeout(startup)
+      if (innerWidth < 600 || innerHeight < 450 || matchMedia('(pointer: coarse) and (hover: none)').matches) {
+        main.textContent = 'Use a desktop with a physical keyboard and a window at least 600 × 450 pixels.'
+        return
+      }
+
+      window.flankerInput = jatos.studyJsonInput
+      try {
+        await study.prepare()
+      } catch (error) {
+        main.textContent = 'Cannot prepare the study. ' + error.message
+        return
+      }
+
+      let withdrawn = false
+      jatos.addAbortButton({
+        text: 'Withdraw',
+        confirmText: 'Stop and discard this run?',
+        tooltip: 'Stop and discard this run',
+        action() {
+          withdrawn = true
+          button.remove()
+          study.end('withdrawal')
+          main.textContent = 'Withdrawing…'
+          jatos.abortStudy('Participant withdrew')
+        }
+      })
+      const button = document.querySelector('[title="Stop and discard this run"]')
+      button.setAttribute('role', 'button')
+      button.tabIndex = 0
+      button.onkeydown = event => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          button.click()
+        }
+      }
+
+      const start = performance.now()
+      function record(event) {
+        flanker.interrupted = true
+        flanker.interruptions.push({
+          event, trialIndex: flanker.current ?? null, elapsedMs: performance.now() - start
+        })
+      }
+      window.addEventListener('blur', () => record('blur'))
+      document.addEventListener('visibilitychange', () => record(document.visibilityState))
+      button.addEventListener('click', () => {
+        if (!withdrawn) record('withdrawal cancelled')
+      })
+
+      study.on('end', async () => {
+        if (withdrawn) return
+        button.remove()
+        main.textContent = 'Saving responses…'
+        const {config, trials, interruptions} = flanker
+        const result = {
+          study: 'flanker', studyVersion: '0.1', schemaVersion: 1,
+          framework: {name: 'lab.js', version: '20.2.4'},
+          status: 'completed', config, trials, interruptions, summary: summarize(trials)
+        }
+        try {
+          if (trials.length !== config.practiceTrials + config.experimentalTrials) {
+            throw Error('Incomplete run')
+          }
+          // Send the JSON once. Ending with a second payload would append it.
+          const save = jatos.submitResultData(result)
+          if (!save?.then) throw Error('Submission unavailable')
+          await save
+          const end = jatos.endStudyWithoutRedirect(true)
+          if (!end?.then) throw Error('Completion unavailable')
+          await end
+          main.textContent = 'Task complete. Thank you! You can close this window.'
+        } catch {
+          main.textContent = 'Saving or completion could not be confirmed. Please contact the researcher.'
+        }
+      })
+      await study.run()
+    })
+
+    // Count every main trial for accuracy, but only correct responses for mean RT.
+    function summarize(trials) {
+      const conditions = {}
+      for (const name of ['congruent', 'incongruent']) {
+        const rows = trials.filter(t => t.phase === 'main' && t.condition === name)
+        const hits = rows.filter(t => t.correct)
+        let total = 0
+        for (const hit of hits) total += hit.rtMs
+        conditions[name] = {
+          n: rows.length, correct: hits.length,
+          accuracy: rows.length ? hits.length / rows.length : null,
+          meanRtMs: hits.length ? total / hits.length : null
+        }
+      }
+      const a = conditions.incongruent.meanRtMs
+      const b = conditions.congruent.meanRtMs
+      return {conditions, interferenceMs: a === null || b === null ? null : a - b}
+    }
+  </script>
+</body>
+</html>

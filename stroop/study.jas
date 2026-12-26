@@ -1,0 +1,47 @@
+{
+  "version": "3",
+  "data": {
+    "uuid": "226eae9d-fd52-419f-9520-caa9ba36cc46",
+    "title": "Stroop Task",
+    "description": "# Stroop Task\n\nClick **Run**. Use a physical keyboard.\n\nPress **R** for red ink, **G** for green and **B** for blue. If the word RED appears in blue, press **B**. The demo has 12 practice trials with feedback, then 36 main trials without feedback.\n\n## Settings\n\nOpen **Study Properties** and find **Study JSON Input** (also called **Study Input**), paste this example and save. It gives participants three seconds per word and splits 72 main trials into two blocks.\n\n```json\n{\n  \"responseTimeout\": 3000,\n  \"experimentalTrials\": 72,\n  \"blocks\": 2\n}\n```\n\nUse `{}` to restore the demo or `{\"profile\":\"research\"}` for four blocks of 36. You can change just one setting. Times are in milliseconds.\n\n- `practiceTrials` (12) sets the practice length. Use at least 9 with the default colors and conditions.\n- `showPracticeFeedback` (true) enables practice feedback. Set it to false to skip feedback.\n- `fixationDuration` (400) controls how long the + appears.\n- `responseTimeout` (2000) sets the response deadline.\n- `practiceFeedbackDuration` (600) controls how long feedback appears.\n- `interTrialInterval` (350) sets the blank time between trials.\n\nWith the default colors, use **18, 36, 54 or another multiple of 18 per block**. This gives each ink color equal turns with matching words, mismatched words and XXXX. To repeat the same order, add `\"seed\": 42` to your settings.\n\n## Editing\n\nOpen `index.html` in the imported study’s assets folder with a text editor. This file contains the whole experiment.\n\n1. **Study settings** — Try changing `key: 'r'` to `key: 'f'`. The instructions and scoring update together.\n2. **Run the study** — Follow the order of practice, blocks and saving.\n3. **Participant instructions** — Edit the wording shown before practice.\n4. **One trial** — Follow the fixation cross, colored word and feedback.\n5. **Save results** — See what JATOS receives.\n6. **Balance and scoring** — See how the study chooses words and calculates scores.\n\nRun the study again to check your changes. Use **Export Study** in JATOS to share the edited version.\n\n## Results\n\nJATOS saves one JSON result at the end. Closing early loses responses. Each trial records the stimulus, response and reaction time in milliseconds. A missed response has a null reaction time and counts as incorrect.\n\nThe summary uses main trials only. **interferenceMs** is the average correct response time for mismatched words minus that for matching words. A positive value means slower responses to mismatches.\n\n## Reference and licenses\n\nThis keyboard variant of [Stroop (1935)](https://doi.org/10.1037/h0054651) is a teaching example with no clinical validation. Browser timing varies by device.\n\n[Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0) · jsPsych 8.5.0 and keyboard plugin 2.2.0 (MIT). Library notices are included in the archive.\n\nCreated by the JATOS team.",
+    "groupStudy": false,
+    "groupSessionWriteScope": "SHARED",
+    "linearStudy": true,
+    "allowPreview": false,
+    "dirName": "stroop",
+    "comments": null,
+    "studyInput": "{\"profile\":\"demo\"}",
+    "endRedirectUrl": null,
+    "studyEntryMsg": null,
+    "componentList": [
+      {
+        "uuid": "64eff6ec-3ab5-4600-a4ac-dbc5fd894dde",
+        "title": "Stroop Task",
+        "htmlFilePath": "index.html",
+        "reloadable": false,
+        "active": true,
+        "comments": null,
+        "componentInput": null
+      }
+    ],
+    "batchList": [
+      {
+        "uuid": "7290cfdf-4083-48ba-8d49-23411c67543f",
+        "title": "Default",
+        "active": true,
+        "maxActiveMembers": null,
+        "maxTotalMembers": null,
+        "maxTotalWorkers": null,
+        "comments": null,
+        "batchInput": null,
+        "allowedWorkerTypes": [
+          "PersonalSingle",
+          "GeneralMultiple",
+          "Jatos",
+          "PersonalMultiple"
+        ]
+      }
+    ],
+    "config": {}
+  }
+}

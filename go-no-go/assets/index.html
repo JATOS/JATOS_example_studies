@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Go/No-Go Task</title>
+    <style>
+      * { box-sizing: border-box; }
+      body { margin: 0; color: #192b42; background: white; font: 19px/1.5 system-ui, sans-serif; }
+      main { min-height: 100vh; display: grid; place-items: center; outline: none; }
+      article { text-align: left; width: min(660px, 92vw); margin: 48px auto; padding: 12px; }
+      h1 { font-size: 38px; letter-spacing: -1px; margin: 4px 0; }
+      p { margin: 12px 0; }
+      small { font-weight: 650; color: #49647a; }
+      .keys { display: flex; gap: 10px; flex-wrap: wrap; margin: 22px 0; }
+      .keys div { flex: 1; padding: 14px; border: 1px solid #ccd7e2; border-radius: 9px; text-align: center; }
+      .keys strong { display: block; font: bold 54px Arial, sans-serif; margin-bottom: 10px; }
+      kbd { display: inline-block; color: #192b42; background: #eff3f8; padding: 3px 10px; border-radius: 5px; font: bold 18px monospace; }
+      button { border: 0; border-radius: 8px; padding: 13px 24px; background: #163f73; color: white; font: 600 18px system-ui; cursor: pointer; margin: 10px 0; }
+      button:hover { background: #235691; }
+      .stim { font: bold 60px Arial, sans-serif; }
+      .jspsych-content { text-align: center; }
+    </style>
+    <script src="jatos.js"></script>
+    <script src="jspsych.js"></script>
+    <script src="keyboard.js"></script>
+  </head>
+  <body>
+    <main>Connecting to JATOS…</main>
+    <script type="module">
+      // 1. Study settings
+      // Edit these defaults, or override individual settings in JATOS Study JSON Input.
+      const defaults = {
+        goStimulus: 'X',
+        noGoStimulus: 'O',
+        responseKey: 'Space',
+        goFraction: 0.75, // Three out of four trials require a response.
+        practiceTrials: 8,
+        experimentalTrials: 40, // Total across all main blocks.
+        blocks: 1,
+
+        // Both times start when the letter appears (milliseconds).
+        stimulusDuration: 500,
+        responseTimeout: 1000,
+        interTrialInterval: 250,
+        practiceFeedbackDuration: 600,
+        showPracticeFeedback: true,
+        profile: 'demo',
+        fullscreen: false,
+        seed: null, // Use an integer to repeat an order.
+      }
+
+      const research = { experimentalTrials: 160, blocks: 4 }
+
+      // 2. Run the study: instructions, practice, main blocks, then save.
+      const main = document.querySelector('main')
+      const message = (text) => {
+        main.textContent = text
+      }
+      const startup = setTimeout(
+        () => message('Unable to start. Check the JATOS connection and Study JSON Input.'),
+        15000,
+      )
+
+      jatos.onLoad(async () => {
+        clearTimeout(startup)
+        let settings
+        try {
+          settings = configure(jatos.studyJsonInput)
+        } catch (error) {
+          return message('Study configuration error. ' + error.message)
+        }
+        if (
+          innerWidth < 600 ||
+          innerHeight < 450 ||
+          matchMedia('(pointer: coarse) and (hover: none)').matches
+        ) {
+          return message('Use a desktop with a physical keyboard and a window at least 600 × 450 pixels.')
+        }
+        const seed = settings.seed ?? crypto.getRandomValues(new Uint32Array(1))[0]
+        const trials = schedule(settings, seed)
+        let currentTrial = null
+        const interruptions = []
+        let withdrawn = false
+        message('')
+        const jsPsych = initJsPsych({ display_element: main })
+        const timeline = []
+        const start = performance.now()
+        trackInterruptions()
+        jatos.addAbortButton({
+          text: 'Withdraw',
+          confirmText: 'Stop and discard this run?',
+          tooltip: 'Stop and discard this run',
+          msg: 'Participant withdrew',
+          action: withdraw,
+        })
+        // JATOS 3.11 appends a div. Make it keyboard accessible too.
+        const button = document.querySelector('div[title="Stop and discard this run"]')
+        button.setAttribute('role', 'button')
+        button.tabIndex = 0
+        button.onkeydown = event => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault()
+            button.click()
+          }
+        }
+        button.addEventListener('click', () => {
+          if (!withdrawn) {
+            record('withdrawal cancelled')
+            main.focus()
+          }
+        })
+
+        // Start with practice, then let participants start each main block when ready.
+        showInstructions()
+        let lastBlock = -1
+        for (const trial of trials) {
+          if (trial.phase === 'main' && trial.blockIndex !== lastBlock) {
+            lastBlock = trial.blockIndex
+            const heading = lastBlock === 0 ? 'Practice complete' : 'Take a break'
+            screen(`
+              <h1>${heading}</h1>
+              <p>Block ${lastBlock + 1} of ${settings.blocks}.
+                 There is no feedback in this block.</p>
+              ${keyMapping()}`, 'Start block')
+          }
+          addTrial(trial)
+        }
+
+        await jsPsych.run(timeline)
+        if (withdrawn) return
+        button.remove()
+        if (document.fullscreenElement) await document.exitFullscreen().catch(() => {})
+        await saveResults()
+
+        // 3. Instructions and examples use the current settings.
+        function keyMapping() {
+          return `<div class="keys">
+            <div><strong>${settings.goStimulus}</strong>Press <kbd>${settings.responseKey}</kbd></div>
+            <div><strong>${settings.noGoStimulus}</strong>Do not press</div>
+          </div>`
+        }
+
+        function showInstructions() {
+          const feedback = settings.showPracticeFeedback ? 'with feedback' : 'without feedback'
+          screen(`
+            <small>RESPONSE INHIBITION</small>
+            <h1>Go/No-Go Task</h1>
+            <p>One letter will appear at a time. Use a physical keyboard.</p>
+            ${keyMapping()}
+            <p>For <b>${settings.goStimulus}</b>, press <kbd>${settings.responseKey}</kbd>
+               as quickly as you can, then release it.
+               For <b>${settings.noGoStimulus}</b>, wait for the next letter without pressing a key.</p>
+            <p>Each letter appears for ${settings.stimulusDuration} ms.
+               You have ${settings.responseTimeout} ms to respond from the moment it appears.
+               Pressing a key does not speed up the task.</p>
+            <small>${settings.practiceTrials} practice trials ${feedback} ·
+              ${settings.experimentalTrials} main trials without feedback</small><br>`,
+            'Start practice', settings.fullscreen)
+        }
+
+        // 4. Every trial lasts the full response window, even after a keypress.
+        function addTrial(trial) {
+          const feedback = trial.phase === 'practice' && settings.showPracticeFeedback
+          const key = settings.responseKey === 'Space' ? ' ' : settings.responseKey
+
+          timeline.push({
+            type: jsPsychHtmlKeyboardResponse,
+            stimulus: `<div class="stim">${trial.stimulus}</div>`,
+            choices: [key],
+            stimulus_duration: settings.stimulusDuration,
+            trial_duration: settings.responseTimeout,
+            response_ends_trial: false,
+            post_trial_gap: feedback ? 0 : settings.interTrialInterval,
+            on_start() {
+              currentTrial = trial
+              trial.interrupted = document.hidden || !document.hasFocus()
+            },
+            on_finish(data) {
+              currentTrial = null
+              const pressed = data.response !== null
+              trial.response = pressed ? settings.responseKey : null
+              trial.rtMs = pressed ? data.rt : null
+
+              // Silence is correct on No-Go trials and a miss on Go trials.
+              if (trial.condition === 'go') {
+                trial.outcome = pressed ? 'hit' : 'omission'
+                trial.correct = pressed
+              } else {
+                trial.outcome = pressed ? 'commission' : 'correctRejection'
+                trial.correct = !pressed
+              }
+            }
+          })
+
+          if (feedback) {
+            timeline.push({
+              type: jsPsychHtmlKeyboardResponse,
+              choices: 'NO_KEYS',
+              trial_duration: settings.practiceFeedbackDuration,
+              post_trial_gap: settings.interTrialInterval,
+              stimulus() {
+                if (trial.correct) return 'Correct'
+                if (trial.outcome === 'omission') return `Missed · Press ${settings.responseKey} for ${trial.stimulus}`
+                return `For ${trial.stimulus}, do not press a key`
+              }
+            })
+          }
+        }
+
+        // 5. Save all trials once the participant finishes.
+        async function saveResults() {
+          message('Saving your responses…')
+          const result = {
+            schemaVersion: 1,
+            study: 'go-no-go',
+            studyVersion: '0.1',
+            status: 'completed',
+            framework: { name: 'jsPsych', version: jsPsych.version() },
+            config: settings,
+            randomization: { seed, algorithm: 'Mulberry32' },
+            trials,
+            interruptions,
+            summary: summarize(trials),
+          }
+          try {
+            // On 3.11.3 the end method appends any payload. Submit exactly once.
+            const save = jatos.submitResultData(result)
+            if (!save?.then) throw new Error('Submission unavailable')
+            await save
+            const end = jatos.endStudyWithoutRedirect(true)
+            if (!end?.then) throw new Error('Completion unavailable')
+            await end
+            message('Task complete. Thank you! You can close this window.')
+          } catch {
+            message(
+              'Saving or completion could not be confirmed. Please contact the researcher before closing.',
+            )
+          }
+        }
+
+        // Screen controls, interruptions and withdrawal
+        function screen(html, label, fullscreen = false) {
+          const option = fullscreen ? '<label><input type="checkbox"> Use fullscreen</label><br>' : ''
+          timeline.push({
+            type: jsPsychHtmlKeyboardResponse,
+            choices: 'NO_KEYS',
+            stimulus: `<article>${html}${option}<button>${label}</button></article>`,
+            on_load() {
+              const button = main.querySelector('button')
+              button.onclick = async () => {
+                button.disabled = true
+                if (main.querySelector('input')?.checked) {
+                  try {
+                    await document.documentElement.requestFullscreen()
+                  } catch {
+                    record('fullscreen denied')
+                  }
+                }
+                if (!withdrawn) jsPsych.finishTrial()
+              }
+            },
+          })
+        }
+
+        function record(event) {
+          interruptions.push({
+            event,
+            trialIndex: currentTrial?.trialIndex ?? null,
+            elapsedMs: performance.now() - start,
+          })
+          if (currentTrial) currentTrial.interrupted = true
+        }
+
+        function trackInterruptions() {
+          window.addEventListener('blur', () => record('blur'))
+          document.addEventListener('visibilitychange', () => record(document.visibilityState))
+          document.addEventListener('fullscreenchange', () =>
+            record(document.fullscreenElement ? 'fullscreen' : 'exit'),
+          )
+        }
+
+        async function withdraw(reason) {
+          withdrawn = true
+          button.remove()
+          jsPsych.abortExperiment()
+          message('Withdrawing…')
+          try {
+            await jatos.abortStudy(reason)
+          } catch {
+            message('Withdrawal could not be confirmed. Close this window and contact the researcher.')
+          }
+        }
+      })
+
+      // 6. How we balance trials and calculate scores
+      function schedule(settings, seed) {
+        const shuffle = makeShuffle(seed)
+        const trials = []
+
+        function addBlock(phase, blockIndex, count) {
+          const block = []
+          const goCount = Math.round(count * settings.goFraction)
+          for (let i = 0; i < count; i++) {
+            const go = i < goCount
+            block.push({
+              phase, blockIndex,
+              condition: go ? 'go' : 'noGo',
+              stimulus: go ? settings.goStimulus : settings.noGoStimulus,
+              expectedResponse: go ? settings.responseKey : null
+            })
+          }
+          for (const trial of shuffle(block)) {
+            trial.trialIndex = trials.length
+            trials.push(trial)
+          }
+        }
+
+        addBlock('practice', 0, settings.practiceTrials)
+        for (let block = 0; block < settings.blocks; block++) {
+          addBlock('main', block, settings.experimentalTrials / settings.blocks)
+        }
+        return trials
+      }
+
+      function summarize(trials) {
+        const main = trials.filter(t => t.phase === 'main')
+        const hits = main.filter(t => t.outcome === 'hit')
+        const omissions = main.filter(t => t.outcome === 'omission').length
+        const commissions = main.filter(t => t.outcome === 'commission').length
+        const correctRejections = main.filter(t => t.outcome === 'correctRejection').length
+        const goTrials = hits.length + omissions
+        const noGoTrials = commissions + correctRejections
+        let totalRt = 0
+        for (const hit of hits) totalRt += hit.rtMs
+        return {
+          goTrials, noGoTrials, hits: hits.length, omissions, commissions, correctRejections,
+          hitRate: hits.length / goTrials,
+          omissionRate: omissions / goTrials,
+          falseAlarmRate: commissions / noGoTrials,
+          meanHitRtMs: hits.length ? totalRt / hits.length : null
+        }
+      }
+
+      // Check the settings before showing any trials.
+      function configure(input = {}) {
+        if (!input || typeof input !== 'object' || Array.isArray(input)) throw Error('Use a JSON object.')
+        for (const name of Object.keys(input)) {
+          if (!Object.hasOwn(defaults, name)) throw Error('Unknown setting: ' + name)
+        }
+        const profile = (input.profile ?? defaults.profile) === 'research' ? research : {}
+        const settings = { ...defaults, ...profile, ...input }
+        if (!['demo', 'research'].includes(settings.profile)) throw Error('Choose demo or research.')
+
+        function integer(name, min, max) {
+          const value = settings[name]
+          if (!Number.isInteger(value) || value < min || value > max) {
+            throw Error(`${name} must be a whole number from ${min} to ${max}.`)
+          }
+        }
+        integer('practiceTrials', 2, 100)
+        integer('experimentalTrials', 2, 1000)
+        integer('blocks', 1, 20)
+        integer('stimulusDuration', 1, 10000)
+        integer('responseTimeout', settings.stimulusDuration, 10000)
+        integer('interTrialInterval', 1, 10000)
+        integer('practiceFeedbackDuration', 1, 10000)
+        if (settings.seed !== null) integer('seed', 0, 4294967295)
+
+        for (const name of ['fullscreen', 'showPracticeFeedback']) {
+          if (typeof settings[name] !== 'boolean') throw Error(name + ' must be true or false.')
+        }
+        const {goStimulus, noGoStimulus, responseKey, goFraction} = settings
+        for (const letter of [goStimulus, noGoStimulus]) {
+          if (typeof letter !== 'string' || !/^[A-Z]$/.test(letter)) throw Error('Use uppercase letters A–Z.')
+        }
+        if (goStimulus === noGoStimulus) throw Error('Choose two different letters.')
+        if (typeof responseKey !== 'string' || !/^(Space|[a-z])$/.test(responseKey)) {
+          throw Error('Choose Space or one lowercase letter for responseKey.')
+        }
+        if (typeof goFraction !== 'number' || !(goFraction > 0 && goFraction < 1)) {
+          throw Error('goFraction must be between 0 and 1.')
+        }
+        for (const count of [settings.practiceTrials, settings.experimentalTrials / settings.blocks]) {
+          const go = count * goFraction
+          const rounded = Math.round(go)
+          if (!Number.isInteger(count) || rounded < 1 || rounded >= count || Math.abs(go - rounded) > 1e-10) {
+            throw Error('Choose counts and a goFraction that give whole numbers of both trial types in practice and each block.')
+          }
+        }
+        return settings
+      }
+
+      function makeShuffle(seed) {
+        // Mulberry32, with a separate state from jsPsych and the rest of the page.
+        function random() {
+          seed = (seed + 0x6d2b79f5) >>> 0
+          let x = Math.imul(seed ^ (seed >>> 15), seed | 1)
+          x ^= x + Math.imul(x ^ (x >>> 7), x | 61)
+          return ((x ^ (x >>> 14)) >>> 0) / 4294967296
+        }
+        return function shuffle(items) {
+          for (let i = items.length - 1; i > 0; i--) {
+            const j = Math.floor(random() * (i + 1))
+            const saved = items[i]
+            items[i] = items[j]
+            items[j] = saved
+          }
+          return items
+        }
+      }
+    </script>
+  </body>
+</html>

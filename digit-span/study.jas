@@ -1,0 +1,47 @@
+{
+  "version": "3",
+  "data": {
+    "uuid": "4e0a7a0b-c7f9-4fd8-9ce9-1b42f3c6498c",
+    "title": "Digit Span",
+    "description": "# Digit Span\n\nClick **Run** and use a physical keyboard. Watch one digit at a time. Type the list in the same order for forward recall or in reverse for backward recall. Press **Enter** to submit. A blank answer skips the list.\n\nEach direction starts with one practice list with feedback. The demo then presents two lists at each length from 3 to 5, shortest first. Forward always comes first. Each list samples digits 1–9 without replacement. Recall is untimed.\n\n## Settings\n\nIn **Study Properties → Study JSON Input**, try this shorter example.\n\n```json\n{\"minLength\": 2, \"maxLength\": 3, \"repetitions\": 1, \"digitMs\": 500, \"gapMs\": 150}\n```\n\nUse whole numbers. Choose lengths from 2 to 9 and 1–5 repetitions per length and direction. Practice uses the shortest length. Each digit appears for digitMs (100–3000 ms) followed by a blank gapMs (50–2000 ms). Defaults are 750 and 250 ms.\n\n## Editing\n\nOpen **Digit-Span.study.json** in [lab.js Builder](https://lab.js.org/builder/). Change the Instructions screen, timing defaults in the root preparation script or list generation in Forward and backward lists. Preview and save the project.\n\nTo update the JATOS assets, export for offline data collection. Copy script.js and style.css alongside the saved project. Remove the root Download plugin and final study.run() call from script.js. Keep index.html, which starts the task, handles withdrawal and saves the results. Update the Study JSON Input if changing defaults. Test and export the study in JATOS.\n\n## Results\n\nThe trials array records phase, direction, length, displayed digits, expected answer, response, exact correctness, time from the recall prompt to submission (recallMs) and interruptions. Empty responses count as incorrect. The summary excludes practice. For each direction, span is the longest list recalled correctly at least once, or null if none were correct.\n\nThis is a fixed-length-range teaching example with no early stopping. The upper limit caps the score. It is not a standardized clinical assessment.\n\n## Reference and licenses\n\n[Jacobs (1887), Experiments on “Prehension”](https://doi.org/10.1093/mind/os-12.45.75). This visual demonstration uses its own procedure.\n\nExample under [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0). See the included lab.js license and third-party notices.\n\nCreated by the JATOS team.",
+    "groupStudy": false,
+    "groupSessionWriteScope": "SHARED",
+    "linearStudy": true,
+    "allowPreview": false,
+    "dirName": "digit-span",
+    "comments": "",
+    "studyInput": "{\"minLength\":3,\"maxLength\":5,\"repetitions\":2,\"digitMs\":750,\"gapMs\":250}",
+    "endRedirectUrl": "",
+    "studyEntryMsg": "",
+    "componentList": [
+      {
+        "uuid": "f574115f-4d64-4c02-9a9f-b29d48aa75a6",
+        "title": "Digit Span",
+        "htmlFilePath": "index.html",
+        "reloadable": false,
+        "active": true,
+        "comments": null,
+        "componentInput": null
+      }
+    ],
+    "batchList": [
+      {
+        "uuid": "23d26211-230b-4f44-bbdd-d6b7d753999b",
+        "title": "Default",
+        "active": true,
+        "maxActiveMembers": null,
+        "maxTotalMembers": null,
+        "maxTotalWorkers": null,
+        "comments": null,
+        "batchInput": null,
+        "allowedWorkerTypes": [
+          "PersonalSingle",
+          "GeneralMultiple",
+          "Jatos",
+          "PersonalMultiple"
+        ]
+      }
+    ],
+    "config": {}
+  }
+}

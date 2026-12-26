@@ -1,0 +1,47 @@
+{
+  "version": "3",
+  "data": {
+    "uuid": "732beff7-c7b8-43c2-b7d0-1b0259a5cd59",
+    "title": "N-Back Task",
+    "description": "# N-Back Task\n\nClick **Run** and use a physical keyboard. In the default 2-back task, press **J** if the current letter matches the letter two positions back, or **F** if it differs. For B D B K, remember B and D, then press J for B and F for K.\n\nEach block starts fresh. Remember the first two letters without responding. Practice has 8 comparisons with feedback. The main block has 32 comparisons without feedback, including 8 matches.\n\n## Settings\n\nIn Study Properties, paste this example into **Study JSON Input** to try 1-back with two blocks of 16 comparisons.\n\n```json\n{\n  \"n\": 1,\n  \"blocks\": 2,\n  \"scorableTrialsPerBlock\": 16,\n  \"matchKey\": \"k\",\n  \"nonMatchKey\": \"d\"\n}\n```\n\nUse `{}` for the demo or `{\"profile\":\"research\"}` for three blocks of 48 comparisons. Override individual settings as needed.\n\n- **n** (2) accepts 1–5. Each block adds n unscored warm-up letters.\n- **alphabet** is an array of at least two distinct uppercase letters. The default is [\"B\",\"D\",\"F\",\"G\",\"H\",\"K\",\"L\",\"T\"]. Choose two different lowercase letter keys.\n- **practiceScorableTrials** (8) accepts 2–100. **scorableTrialsPerBlock** (32) accepts 2–200. **blocks** (1) accepts 1–20 main blocks.\n- **targetFraction** (0.25) sets the proportion of matches. Choose counts that give whole numbers of both types in every block, including practice. For 0.25, use multiples of four.\n- Times are whole milliseconds from 1 to 10000. **stimulusDuration** (500) and **responseTimeout** (2000) start at letter onset. The response window must cover the display time. Only the first mapped press counts. It never advances the sequence early.\n- **showPracticeFeedback** (true) enables **practiceFeedbackDuration** (600) after practice comparisons. Each trial ends with a blank **interTrialInterval** (250).\n- **fullscreen** (false) offers fullscreen when true. To repeat an order with the same settings, set **seed** to an integer from 0 to 4294967295.\n\n## Editing\n\nOpen **index.html** in the study assets folder. Settings come first. Section 4 shows one trial. Section 6 shuffles match positions and selects letters. Nonmatches exclude the comparison letter. Other repeats and near matches are unrestricted.\n\n## Results\n\nThe study saves one JSON result at the end. Closing early loses unsaved responses. The result includes settings, seed, interruptions and the presented sequence. Each trial records phase, zero-based block and position, global trial index, letter, comparison letter, match status, expected and actual key, correctness and reaction time in milliseconds from letter onset.\n\nOnly main comparisons count. An unanswered comparison is incorrect with null response and RT. Warm-up presses are recorded but unscored. Interrupted trials remain in the data.\n\n- Hit rate is the proportion of matches correctly identified.\n- Correct rejection and false alarm rates use all nonmatches. A false alarm is a match response on a nonmatch. An omission is neither a false alarm nor a correct rejection.\n- Accuracy includes omissions. Mean correct RT is null if no response was correct.\n\n## Reference and licenses\n\nThis letter variant draws on [Kirchner (1958)](https://doi.org/10.1037/h0043688). It is a teaching example, not a validated assessment. Timing varies by device.\n\nOriginal code uses Apache 2.0. jsPsych 8.5.0 and the HTML keyboard response plugin 2.2.0 use MIT. See the included license files.\n\nCreated by the JATOS team.",
+    "groupStudy": false,
+    "groupSessionWriteScope": "SHARED",
+    "linearStudy": true,
+    "allowPreview": false,
+    "dirName": "n-back",
+    "comments": null,
+    "studyInput": "{\"profile\":\"demo\"}",
+    "endRedirectUrl": null,
+    "studyEntryMsg": null,
+    "componentList": [
+      {
+        "uuid": "024768f3-b71e-4652-9c8d-73f49f59eb5c",
+        "title": "N-Back Task",
+        "htmlFilePath": "index.html",
+        "reloadable": false,
+        "active": true,
+        "comments": null,
+        "componentInput": null
+      }
+    ],
+    "batchList": [
+      {
+        "uuid": "7025681f-b004-40a9-8c60-b6ca0dd05f76",
+        "title": "Default",
+        "active": true,
+        "maxActiveMembers": null,
+        "maxTotalMembers": null,
+        "maxTotalWorkers": null,
+        "comments": null,
+        "batchInput": null,
+        "allowedWorkerTypes": [
+          "PersonalSingle",
+          "GeneralMultiple",
+          "PersonalMultiple",
+          "Jatos"
+        ]
+      }
+    ],
+    "config": {}
+  }
+}

@@ -1,0 +1,14 @@
+body { margin: 0; background: white; color: #192b42; font: 19px/1.5 system-ui, sans-serif }
+[data-labjs-section="main"] { display: grid; place-items: center; min-height: 100vh }
+article { width: min(660px, 90vw); margin: 32px auto 70px; text-align: left }
+small, .note { font-weight: 600; color: #49647a; font-size: 16px }
+h1 { font-size: 38px; letter-spacing: -1px; margin: 4px 0 }
+p { margin: 14px 0 }
+.examples { display: flex; gap: 14px; margin: 24px 0 }
+.examples div { flex: 1; text-align: center; padding: 14px; border: 1px solid #ccd7e2; border-radius: 9px }
+.examples span, .arrows, .fixation { font: 52px/1.4 "DejaVu Sans Mono", monospace; white-space: pre }
+.examples span { display: block; font-size: 40px; margin-bottom: 10px }
+.examples b { color: #005eb8; background: #e6f2ff; border-radius: 4px; font-weight: normal }
+kbd { background: #eff3f8; padding: 3px 8px; border-radius: 5px; font: bold 17px monospace }
+button { border: 0; border-radius: 8px; padding: 13px 24px; background: #163f73; color: white; font: 600 18px system-ui; cursor: pointer }
+button:hover { background: #235691 }

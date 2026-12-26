@@ -1,0 +1,47 @@
+{
+  "version": "3",
+  "data": {
+    "uuid": "7cfccb51-7325-46f6-99f3-4c8ee022784d",
+    "title": "Visual Search",
+    "description": "# Visual Search\n\nClick **Run** on a computer with a keyboard and WebGL. Press **J** if you see a red circle and **F** otherwise. There are 12 practice trials with feedback, then 24 main trials without feedback.\n\n## Settings\n\nIn **Study Properties → Study JSON Input**, use this example for 12 main trials with a 2 second response window.\n\n```json\n{\"repetitions\": 1, \"timeoutMs\": 2000}\n```\n\nEach repetition (1–20) adds one trial per combination of search condition, set size (4, 8 or 12 shapes) and target presence. Trial order is randomized within each phase. The response window (500–10000 ms) applies to both phases. Each trial starts with a 350 ms fixation cross and ends with a 300 ms blank.\n\n## Editing\n\nOpen **Visual-Search.osexp** in OpenSesame 4.1 with the OSWeb extension. Run in a browser. Edit the instructions and the practice and main loop tables in the overview. The search_display item draws the shapes on a 16-cell grid.\n\nTo update this study, export to JATOS from OpenSesame. Unzip that export and copy the converted .osexp file (the one with a long ID and no “orig” in its name) over **runtime.osexp** in this study’s assets. Keep your edited Visual-Search.osexp alongside it. Keep index.html for the Withdraw button and saving. Test and export the updated study from JATOS.\n\n## Results\n\nUse the **trials** array in presentation order (called **data** in the earlier draft). The summary reports the number of main trials, correct answers, accuracy and mean response time in milliseconds for correct answers. If none are correct, meanRtMs is null. Filter to phase **main**. Compare accuracy (mean correct, including timeouts as errors) and response_time in milliseconds on correct trials by condition, set_size and target. A response of None means the deadline passed. The layout lists each shape and its x and y coordinates relative to the center.\n\nIn feature search, distractors are blue circles. In conjunction search, red squares appear too. This short teaching demo requires red–blue discrimination. Browser timing varies and the demo has too few observations for reliable individual estimates.\n\n## Reference and licenses\n\nInspired by [Treisman and Gelade (1980)](https://doi.org/10.1016/0010-0285(80)90005-5).\n\nThe example uses [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0). [OSWeb](https://github.com/open-cogsci/osweb) is distributed under GPL v3. The OSWeb 2.2.9 bundles include source maps. See OSWeb-LICENSE.txt for the GPL and LICENSE for the example code.\n\nCreated by the JATOS team.",
+    "groupStudy": false,
+    "groupSessionWriteScope": "SHARED",
+    "linearStudy": true,
+    "allowPreview": false,
+    "dirName": "visual-search",
+    "comments": "",
+    "studyInput": "{\"repetitions\":2,\"timeoutMs\":2500}",
+    "endRedirectUrl": "",
+    "studyEntryMsg": "",
+    "componentList": [
+      {
+        "uuid": "990cbb27-7dfc-4ad7-a165-258471135e57",
+        "title": "Visual Search",
+        "htmlFilePath": "index.html",
+        "reloadable": false,
+        "active": true,
+        "comments": null,
+        "componentInput": null
+      }
+    ],
+    "batchList": [
+      {
+        "uuid": "9849326a-f3b9-4821-a5cc-1b89ede0d899",
+        "title": "Default",
+        "active": true,
+        "maxActiveMembers": null,
+        "maxTotalMembers": null,
+        "maxTotalWorkers": null,
+        "comments": null,
+        "batchInput": null,
+        "allowedWorkerTypes": [
+          "PersonalSingle",
+          "GeneralMultiple",
+          "Jatos",
+          "PersonalMultiple"
+        ]
+      }
+    ],
+    "config": {}
+  }
+}

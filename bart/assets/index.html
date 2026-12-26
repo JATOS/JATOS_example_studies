@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Balloon Analogue Risk Task</title>
+    <style>
+      * { box-sizing: border-box; }
+      body { margin: 0; color: #192b42; background: white; font: 19px/1.5 system-ui, sans-serif; }
+      main { min-height: 100vh; display: grid; place-items: center; outline: none; }
+      article { text-align: left; width: min(660px, 92vw); margin: 48px auto; padding: 12px; }
+      h1 { font-size: 38px; letter-spacing: -1px; margin: 4px 0; }
+      p { margin: 12px 0; }
+      small { font-weight: 650; color: #49647a; }
+      .keys { display: flex; gap: 10px; flex-wrap: wrap; margin: 22px 0; }
+      .keys > div { flex: 1; padding: 14px; border: 1px solid #ccd7e2; border-radius: 9px; text-align: center; }
+      .board { width: min(540px, 92vw); margin: auto; }
+      .stage { width: min(40vh, 310px); aspect-ratio: 1; margin: auto; display: grid; place-items: center; }
+      .balloon {
+        width: var(--size); aspect-ratio: 0.9; position: relative;
+        border-radius: 50% 50% 48% 48% / 44% 44% 56% 56%;
+        background: radial-gradient(circle at 32% 25%, #e8faff, #4aacf7 16%, #1465cb 65%, #103e91);
+      }
+      .balloon::after { content: ''; position: absolute; top: 98%; left: calc(50% - 7px);
+        border: 7px solid transparent; border-bottom: 12px solid #144fa5; border-top: 0; }
+      .score { display: flex; justify-content: space-around; margin-top: 8px; }
+      .score b { display: block; font-size: 30px; color: #155da5; }
+      .burst { color: #ae3523; }
+      kbd { display: inline-block; color: #192b42; background: #eff3f8; padding: 3px 10px; border-radius: 5px; font: bold 18px monospace; }
+      button { border: 0; border-radius: 8px; padding: 13px 24px; background: #163f73; color: white; font: 600 18px system-ui; cursor: pointer; margin: 10px 0; }
+      button:hover { background: #235691; }
+      .jspsych-content { text-align: center; }
+    </style>
+    <script src="jatos.js"></script>
+    <script src="jspsych.js"></script>
+    <script src="keyboard.js"></script>
+  </head>
+  <body>
+    <main>Connecting to JATOS…</main>
+    <script type="module">
+      // 1. Edit these defaults or override them in JATOS Study JSON Input.
+      const defaults = {
+        balloons: 8,       // The practice balloon is extra.
+        maxPumps: 16,      // Latest possible burst, including the bursting pump.
+        pointsPerPump: 10,
+        pumpKey: 'f',
+        bankKey: 'j',
+      }
+
+      function configure(input) {
+        const settings = { ...defaults, ...input }
+        for (const [key, min, max] of [['balloons', 1, 100], ['maxPumps', 2, 128], ['pointsPerPump', 1, 1000]]) {
+          const value = settings[key]
+          if (!Number.isInteger(value) || value < min || value > max) {
+            throw Error(key + ' must be a whole number from ' + min + ' to ' + max + '.')
+          }
+        }
+        const keys = [settings.pumpKey, settings.bankKey]
+        if (keys[0] === keys[1] || !keys.every(key => typeof key === 'string' && /^[a-z]$/.test(key))) {
+          throw Error('Use two different lowercase letters for pumpKey and bankKey.')
+        }
+        return settings
+      }
+
+      // 2. Connect to JATOS and set up withdrawal.
+      const main = document.querySelector('main')
+      const message = (text) => {
+        main.textContent = text
+      }
+      const startup = setTimeout(
+        () => message('Unable to start. Check the JATOS connection and Study JSON Input.'),
+        15000,
+      )
+
+      jatos.onLoad(async () => {
+        clearTimeout(startup)
+        let settings
+        try {
+          settings = configure(jatos.studyJsonInput)
+        } catch (error) {
+          return message('Study configuration error. ' + error.message)
+        }
+        if (
+          innerWidth < 600 ||
+          innerHeight < 450 ||
+          matchMedia('(pointer: coarse) and (hover: none)').matches
+        ) {
+          return message('Use a desktop with a physical keyboard and a window at least 600 × 450 pixels.')
+        }
+        const trials = []
+        let currentTrial = null
+        const interruptions = []
+        let withdrawn = false
+        message('')
+        const jsPsych = initJsPsych({ display_element: main })
+        const timeline = []
+        const start = performance.now()
+        trackInterruptions()
+        jatos.addAbortButton({
+          text: 'Withdraw',
+          confirmText: 'Stop and discard this run?',
+          tooltip: 'Stop and discard this run',
+          msg: 'Participant withdrew',
+          action: withdraw,
+        })
+        // JATOS 3.11 appends a div. Make it keyboard accessible too.
+        const button = document.querySelector('div[title="Stop and discard this run"]')
+        button.setAttribute('role', 'button')
+        button.tabIndex = 0
+        button.onkeydown = event => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault()
+            button.click()
+          }
+        }
+        button.addEventListener('click', () => {
+          if (!withdrawn) {
+            record('withdrawal cancelled')
+            main.focus()
+          }
+        })
+
+        const { balloons, maxPumps, pointsPerPump, pumpKey, bankKey } = settings
+        let bank = 0
+        const keys = `<div class="keys">
+          <div><kbd>${pumpKey.toUpperCase()}</kbd> Pump</div>
+          <div><kbd>${bankKey.toUpperCase()}</kbd> Bank points</div>
+        </div>`
+
+        screen(`
+          <small>DECISION MAKING</small>
+          <h1>Balloon Analogue Risk Task</h1>
+          <p>Collect as many virtual points as you can. Each successful pump adds
+             <strong>${pointsPerPump}</strong> to the points on your balloon.</p>
+          ${keys}
+          <p>You can pump again or bank the points and move on. A balloon can
+             burst on any pump, even the first. If it bursts, you lose only
+             the points on that balloon. Your bank stays safe.</p>
+          <p>Try one practice balloon. Your bank then starts at zero for the
+             ${balloons} scored balloon${balloons === 1 ? '' : 's'}.</p>`, 'Start practice')
+
+        // 3. Each balloon has its own hidden, equally likely burst point.
+        for (let i = 0; i <= balloons; i++) {
+          const trial = {
+            trialIndex: i, phase: i === 0 ? 'practice' : 'main',
+            burstAt: 1 + Math.floor(Math.random() * maxPumps),
+            pumps: 0, decisions: [], outcome: null, earned: 0, lost: 0, interrupted: false,
+          }
+          trials.push(trial)
+          const label = i === 0 ? 'Practice' : `Balloon ${i} of ${balloons}`
+
+          // Repeat the same keyboard trial until the participant banks or the balloon bursts.
+          timeline.push({
+            timeline: [{
+              type: jsPsychHtmlKeyboardResponse,
+              choices: [pumpKey, bankKey],
+              stimulus() {
+                currentTrial = trial
+                if (document.hidden || !document.hasFocus()) trial.interrupted = true
+                const size = 38 + 42 * trial.pumps / maxPumps
+                return `<div class="board">
+                  <small>${label}</small>
+                  <div class="score">
+                    <div>On balloon<b>${trial.pumps * pointsPerPump}</b></div>
+                    <div>In bank<b>${bank}</b></div>
+                  </div>
+                  <div class="stage"><div class="balloon" style="--size:${size}%"></div></div>
+                  ${keys}
+                </div>`
+              },
+              on_finish(data) {
+                if (withdrawn) return
+                const action = data.response === pumpKey ? 'pump' : 'bank'
+                trial.decisions.push({ action, rtMs: data.rt })
+                if (action === 'bank') {
+                  trial.outcome = 'banked'
+                  trial.earned = trial.pumps * pointsPerPump
+                  if (trial.phase === 'main') bank += trial.earned
+                } else {
+                  trial.pumps++
+                  if (trial.pumps === trial.burstAt) {
+                    trial.outcome = 'burst'
+                    trial.lost = (trial.pumps - 1) * pointsPerPump
+                  }
+                }
+              },
+            }],
+            loop_function: () => !withdrawn && trial.outcome === null,
+          })
+
+          timeline.push({
+            type: jsPsychHtmlKeyboardResponse,
+            choices: [' '],
+            stimulus() {
+              currentTrial = null
+              trial.bankAfter = bank
+              const result = trial.outcome === 'burst'
+                ? `<h2 class="burst">Burst! You lost ${trial.lost} points.</h2>`
+                : `<h2>You banked ${trial.earned} points.</h2>`
+              const balance = i === 0 ? 'Practice complete. Your bank starts at zero.' : `In bank: ${bank} points`
+              const next = i === balloons ? 'finish' : 'start the next balloon'
+              return `<small>${label}</small>${result}<p>${balance}</p><p>Press <kbd>Space</kbd> to ${next}.</p>`
+            },
+          })
+        }
+
+        await jsPsych.run(timeline)
+        if (withdrawn) return
+        button.remove()
+        await saveResults()
+
+        // 4. Adjusted pumps excludes burst balloons and practice.
+        async function saveResults() {
+          const banked = trials.filter(t => t.phase === 'main' && t.outcome === 'banked')
+          const pumps = banked.reduce((sum, t) => sum + t.pumps, 0)
+          const summary = {
+            totalPoints: bank,
+            bursts: balloons - banked.length,
+            banked: banked.length,
+            adjustedPumps: banked.length ? pumps / banked.length : null,
+          }
+          message('Saving your responses…')
+          const result = {
+            schemaVersion: 1,
+            study: 'bart',
+            studyVersion: '0.1',
+            status: 'completed',
+            framework: { name: 'jsPsych', version: jsPsych.version() },
+            config: settings,
+            trials,
+            interruptions,
+            summary,
+          }
+          try {
+            // On 3.11.3 the end method appends any payload. Submit exactly once.
+            const save = jatos.submitResultData(result)
+            if (!save?.then) throw new Error('Submission unavailable')
+            await save
+            const end = jatos.endStudyWithoutRedirect(true)
+            if (!end?.then) throw new Error('Completion unavailable')
+            await end
+            message('Task complete. Thank you! You can close this window.')
+          } catch {
+            message(
+              'Saving or completion could not be confirmed. Please contact the researcher before closing.',
+            )
+          }
+        }
+
+        // Screen controls, interruptions and withdrawal
+        function screen(html, label) {
+          timeline.push({
+            type: jsPsychHtmlKeyboardResponse,
+            choices: 'NO_KEYS',
+            stimulus: `<article>${html}<button>${label}</button></article>`,
+            on_load() {
+              main.querySelector('button').onclick = () => jsPsych.finishTrial()
+            },
+          })
+        }
+
+        function record(event) {
+          interruptions.push({
+            event,
+            trialIndex: currentTrial?.trialIndex ?? null,
+            elapsedMs: performance.now() - start,
+          })
+          if (currentTrial) currentTrial.interrupted = true
+        }
+
+        function trackInterruptions() {
+          window.addEventListener('blur', () => record('blur'))
+          document.addEventListener('visibilitychange', () => record(document.visibilityState))
+          document.addEventListener('fullscreenchange', () =>
+            record(document.fullscreenElement ? 'fullscreen' : 'exit'),
+          )
+        }
+
+        async function withdraw(reason) {
+          withdrawn = true
+          button.remove()
+          jsPsych.abortExperiment()
+          message('Withdrawing…')
+          try {
+            await jatos.abortStudy(reason)
+          } catch {
+            message('Withdrawal could not be confirmed. Close this window and contact the researcher.')
+          }
+        }
+      })
+
+    </script>
+  </body>

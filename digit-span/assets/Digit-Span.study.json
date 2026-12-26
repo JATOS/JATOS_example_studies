@@ -1,0 +1,313 @@
+{
+  "components": {
+    "root": {
+      "id": "root",
+      "title": "root",
+      "type": "lab.flow.Sequence",
+      "children": [
+        "intro",
+        "trials"
+      ],
+      "parameters": [],
+      "plugins": [],
+      "metadata": {
+        "title": "Digit Span",
+        "description": "",
+        "repository": "",
+        "contributors": ""
+      },
+      "messageHandlers": [
+        {
+          "title": "before:prepare",
+          "message": "before:prepare",
+          "code": "// Change these defaults here or override them in JATOS Study JSON Input.\nconst defaults = {minLength: 3, maxLength: 5, repetitions: 2, digitMs: 750, gapMs: 250}\nconst config = {...defaults, ...window.spanInput}\nconst check = (key, min, max) => {\n  if (!Number.isInteger(config[key]) || config[key] < min || config[key] > max) {\n    throw Error(key + ' must be a whole number from ' + min + ' to ' + max)\n  }\n}\ncheck('minLength', 2, 9)\ncheck('maxLength', config.minLength, 9)\ncheck('repetitions', 1, 5)\ncheck('digitMs', 100, 3000)\ncheck('gapMs', 50, 2000)\nwindow.spanTask = {config, trials: [], interruptions: []}"
+        }
+      ]
+    },
+    "intro": {
+      "id": "intro",
+      "title": "Instructions",
+      "type": "lab.html.Screen",
+      "files": [],
+      "parameters": [],
+      "messageHandlers": [],
+      "responses": [
+        {
+          "event": "click",
+          "target": "button",
+          "filter": "",
+          "label": "continue"
+        }
+      ],
+      "content": "<article>\n<small>SHORT-TERM MEMORY</small>\n<h1>Digit Span</h1>\n<p>Watch the digits appear one at a time. When the box appears, type them from memory and press <kbd>Enter</kbd>.</p>\n<p>For example, if you see <strong>4, 7, 2</strong> in that order</p>\n<div class=\"examples\"><div>Forward · same order<span>472</span></div><div>Backward · reverse order<span>274</span></div></div>\n<p>Start with forward recall. You’ll get a practice round before each direction. Please don’t write the digits down.</p>\n<button>Start forward practice</button></article>"
+    },
+    "trials": {
+      "id": "trials",
+      "title": "Forward and backward lists",
+      "type": "lab.flow.Loop",
+      "files": [],
+      "parameters": [],
+      "messageHandlers": [
+        {
+          "title": "before:prepare",
+          "message": "before:prepare",
+          "code": "const {minLength, maxLength, repetitions} = spanTask.config\nconst lists = []\nfor (const {direction} of this.options.templateParameters) {\n  // Sample without replacement so each digit appears at most once per list.\n  const addList = (phase, length, first) => {\n    const digits = this.random.shuffle('123456789'.split('')).slice(0, length).join('')\n    lists.push({direction, phase, digits, first, trialIndex: lists.length})\n  }\n  addList('practice', minLength, true)\n  for (let length = minLength; length <= maxLength; length++) {\n    for (let i = 0; i < repetitions; i++) {\n      addList('main', length, length === minLength && i === 0)\n    }\n  }\n}\nthis.options.templateParameters = lists"
+        }
+      ],
+      "responses": [],
+      "children": [
+        "trial"
+      ],
+      "sample": {
+        "mode": "sequential"
+      },
+      "templateParameters": {
+        "columns": [
+          {
+            "name": "direction",
+            "type": "string"
+          }
+        ],
+        "rows": [
+          [
+            "Forward"
+          ],
+          [
+            "Backward"
+          ]
+        ]
+      }
+    },
+    "trial": {
+      "id": "trial",
+      "title": "One trial",
+      "type": "lab.flow.Sequence",
+      "files": [],
+      "parameters": [],
+      "messageHandlers": [],
+      "responses": [],
+      "children": [
+        "pause",
+        "cue",
+        "digits",
+        "recall",
+        "feedback"
+      ]
+    },
+    "pause": {
+      "id": "pause",
+      "title": "Explain the next block",
+      "type": "lab.html.Screen",
+      "files": [],
+      "parameters": [],
+      "messageHandlers": [
+        {
+          "title": "before:prepare",
+          "message": "before:prepare",
+          "code": "this.options.skip = !this.parameters.first || this.parameters.trialIndex === 0"
+        }
+      ],
+      "responses": [
+        {
+          "event": "click",
+          "target": "button",
+          "filter": "",
+          "label": "continue"
+        }
+      ],
+      "content": "<article><h1>${this.parameters.direction} recall</h1><p>${this.parameters.phase === \"practice\" ? \"Now reverse the order. For 4, 7, 2 type 274. Try one practice list.\" : \"Practice complete. The lists may get longer. There is no more feedback in this block.\"}</p><p>Type the digits in ${this.parameters.direction === \"Forward\" ? \"the same\" : \"reverse\"} order.</p><button>Start ${this.parameters.phase === \"practice\" ? \"practice\" : \"block\"}</button></article>"
+    },
+    "cue": {
+      "id": "cue",
+      "title": "Direction cue",
+      "type": "lab.html.Screen",
+      "files": [],
+      "parameters": [],
+      "messageHandlers": [
+        {
+          "title": "run",
+          "message": "run",
+          "code": "spanTask.current = this.parameters.trialIndex\nspanTask.interrupted = document.hidden || !document.hasFocus()"
+        }
+      ],
+      "responses": [],
+      "content": "<h1 class=\"center\">${this.parameters.direction}</h1>",
+      "timeout": 900
+    },
+    "digits": {
+      "id": "digits",
+      "title": "Present one digit at a time",
+      "type": "lab.flow.Loop",
+      "files": [],
+      "parameters": [],
+      "messageHandlers": [
+        {
+          "title": "before:prepare",
+          "message": "before:prepare",
+          "code": "this.options.templateParameters = this.parameters.digits.split('').map(digit => ({digit}))"
+        }
+      ],
+      "responses": [],
+      "children": [
+        "pair"
+      ],
+      "sample": {
+        "mode": "sequential"
+      },
+      "templateParameters": {
+        "columns": [
+          {
+            "name": "digit",
+            "type": "string"
+          }
+        ],
+        "rows": [
+          [
+            "1"
+          ]
+        ]
+      }
+    },
+    "pair": {
+      "id": "pair",
+      "title": "Digit and gap",
+      "type": "lab.flow.Sequence",
+      "files": [],
+      "parameters": [],
+      "messageHandlers": [],
+      "responses": [],
+      "children": [
+        "digit",
+        "gap"
+      ]
+    },
+    "digit": {
+      "id": "digit",
+      "title": "Digit",
+      "type": "lab.html.Screen",
+      "files": [],
+      "parameters": [],
+      "messageHandlers": [
+        {
+          "title": "before:prepare",
+          "message": "before:prepare",
+          "code": "this.options.timeout = spanTask.config.digitMs"
+        }
+      ],
+      "responses": [],
+      "content": "<div class=\"digit\">${this.parameters.digit}</div>"
+    },
+    "gap": {
+      "id": "gap",
+      "title": "Blank interval",
+      "type": "lab.html.Screen",
+      "files": [],
+      "parameters": [],
+      "messageHandlers": [
+        {
+          "title": "before:prepare",
+          "message": "before:prepare",
+          "code": "this.options.timeout = spanTask.config.gapMs"
+        }
+      ],
+      "responses": [],
+      "content": "<div></div>"
+    },
+    "recall": {
+      "id": "recall",
+      "title": "Type the sequence",
+      "type": "lab.html.Screen",
+      "files": [],
+      "parameters": [],
+      "messageHandlers": [
+        {
+          "title": "run",
+          "message": "run",
+          "code": "const input = document.querySelector('input[aria-label=\"Your answer\"]')\nspanTask.answer = ''\ninput.oninput = () => {\n  input.value = input.value.replace(/[^0-9]/g, '')\n  spanTask.answer = input.value\n}\ninput.onkeydown = event => {\n  if (event.key === 'Enter' && !event.repeat) input.nextElementSibling.click()\n}\ninput.focus()"
+        },
+        {
+          "title": "end",
+          "message": "end",
+          "code": "const {phase, direction, digits, trialIndex} = this.parameters\nconst expected = direction === 'Forward' ? digits : digits.split('').reverse().join('')\nspanTask.trials.push({\n  phase, direction, trialIndex, length: digits.length, digits, expected,\n  response: spanTask.answer, correct: spanTask.answer === expected,\n  recallMs: this.data.duration, interrupted: spanTask.interrupted\n})\nspanTask.current = null"
+        }
+      ],
+      "responses": [
+        {
+          "event": "click",
+          "target": "button",
+          "filter": "",
+          "label": "continue"
+        }
+      ],
+      "content": "<section class=\"center\"><h1>${this.parameters.direction} recall</h1><p>Type the digits in ${this.parameters.direction === \"Forward\" ? \"the same\" : \"reverse\"} order.</p><input aria-label=\"Your answer\" inputmode=\"numeric\" autocomplete=\"off\" maxlength=\"${this.parameters.digits.length}\"><button>Submit answer</button><p class=\"note\">Press Enter to submit. Leave blank to skip.</p></section>"
+    },
+    "feedback": {
+      "id": "feedback",
+      "title": "Practice feedback",
+      "type": "lab.html.Screen",
+      "files": [],
+      "parameters": [],
+      "messageHandlers": [
+        {
+          "title": "before:prepare",
+          "message": "before:prepare",
+          "code": "this.options.skip = this.parameters.phase !== 'practice'"
+        },
+        {
+          "title": "before:run",
+          "message": "before:run",
+          "code": "const last = spanTask.trials.at(-1)\nconst title = last.correct ? 'Correct' : 'Expected answer: ' + last.expected\nthis.options.content = '<section class=\"center\"><h1>' + title + '</h1><p>Your answer: ' + (last.response || 'Skipped') + '</p><button>Continue</button></section>'"
+        }
+      ],
+      "responses": [
+        {
+          "event": "click",
+          "target": "button",
+          "filter": "",
+          "label": "continue"
+        }
+      ],
+      "content": "<div></div>"
+    }
+  },
+  "version": [
+    20,
+    2,
+    4
+  ],
+  "files": {
+    "files": {
+      "index.html": {
+        "content": "data:text/html,%3C!doctype%20html%3E%0A%3Chtml%3E%0A%3Chead%3E%0A%20%20%3Cmeta%20charset%3D%22utf-8%22%3E%0A%20%20%3Ctitle%3EExperiment%3C%2Ftitle%3E%0A%20%20%3C!--%20viewport%20setup%20--%3E%0A%20%20%3Cmeta%20name%3D%22viewport%22%20content%3D%22width%3Ddevice-width%2C%20initial-scale%3D1%22%3E%0A%20%20%3C!--%20lab.js%20library%20and%20experiment%20code%20--%3E%0A%20%20%24%7B%20header%20%7D%0A%3C%2Fhead%3E%0A%3Cbody%3E%0A%20%20%3C!--%20If%20you'd%20rather%20have%20a%20container%20with%20a%20fixed%20width%0A%20%20%20%20%20%20%20and%20variable%20height%2C%20try%20removing%20the%20fullscreen%20class%20below%20--%3E%0A%20%20%3Cdiv%20class%3D%22container%20fullscreen%22%20data-labjs-section%3D%22main%22%3E%0A%20%20%20%20%3Cmain%20class%3D%22content-vertical-center%20content-horizontal-center%22%3E%0A%20%20%20%20%20%20%3Cdiv%3E%0A%20%20%20%20%20%20%20%20%3Ch2%3ELoading%20Experiment%3C%2Fh2%3E%0A%20%20%20%20%20%20%20%20%3Cp%3EThe%20experiment%20is%20loading%20and%20should%20start%20in%20a%20few%20seconds%3C%2Fp%3E%0A%20%20%20%20%20%20%3C%2Fdiv%3E%0A%20%20%20%20%3C%2Fmain%3E%0A%20%20%3C%2Fdiv%3E%0A%3C%2Fbody%3E%0A%3C%2Fhtml%3E%0A",
+        "source": "library"
+      },
+      "style.css": {
+        "content": "data:text/css,body%20%7B%20margin%3A%200%3B%20background%3A%20white%3B%20color%3A%20%23192b42%3B%20font%3A%2019px%2F1.5%20system-ui%2C%20sans-serif%20%7D%0A%5Bdata-labjs-section%3D%22main%22%5D%20%7B%20display%3A%20grid%3B%20place-items%3A%20center%3B%20min-height%3A%20100vh%20%7D%0Aarticle%20%7B%20width%3A%20min(660px%2C%2090vw)%3B%20margin%3A%2032px%20auto%2070px%3B%20text-align%3A%20left%20%7D%0Asmall%2C%20.note%20%7B%20font-weight%3A%20600%3B%20color%3A%20%2349647a%3B%20font-size%3A%2016px%20%7D%0Ah1%20%7B%20font-size%3A%2038px%3B%20letter-spacing%3A%20-1px%3B%20margin%3A%204px%200%20%7D%0Ap%20%7B%20margin%3A%2014px%200%20%7D%0A.examples%20%7B%20display%3A%20flex%3B%20gap%3A%2014px%3B%20margin%3A%2024px%200%20%7D%0A.examples%20div%20%7B%20flex%3A%201%3B%20text-align%3A%20center%3B%20padding%3A%2014px%3B%20border%3A%201px%20solid%20%23ccd7e2%3B%20border-radius%3A%209px%20%7D%0A.examples%20span%20%7B%20display%3A%20block%3B%20font%3A%20bold%2030px%20monospace%3B%20color%3A%20%23155996%3B%20margin%3A%208px%20%7D%0A.digit%20%7B%20font%3A%2086px%20monospace%3B%20text-align%3A%20center%20%7D%0A.center%20%7B%20text-align%3A%20center%20%7D%0Ainput%20%7B%20display%3A%20block%3B%20margin%3A%2020px%20auto%3B%20text-align%3A%20center%3B%20width%3A%2012em%3B%20font%3A%2032px%20monospace%3B%20letter-spacing%3A%205px%3B%20padding%3A%2010px%3B%20border%3A%202px%20solid%20%2349647a%3B%20border-radius%3A%206px%20%7D%0Akbd%20%7B%20background%3A%20%23eff3f8%3B%20padding%3A%203px%208px%3B%20border-radius%3A%205px%3B%20font%3A%20bold%2017px%20monospace%20%7D%0Abutton%20%7B%20border%3A%200%3B%20border-radius%3A%208px%3B%20padding%3A%2013px%2024px%3B%20background%3A%20%23163f73%3B%20color%3A%20white%3B%20font%3A%20600%2018px%20system-ui%3B%20cursor%3A%20pointer%20%7D%0Abutton%3Ahover%20%7B%20background%3A%20%23235691%20%7D%0A",
+        "source": "library"
+      }
+    },
+    "bundledFiles": {
+      "lib/lab.js": {
+        "type": "application/javascript"
+      },
+      "lib/lab.js.map": {
+        "type": "text/plain"
+      },
+      "lib/lab.fallback.js": {
+        "type": "application/javascript"
+      },
+      "lib/lab.legacy.js": {
+        "type": "application/javascript"
+      },
+      "lib/lab.legacy.js.map": {
+        "type": "text/plain"
+      },
+      "lib/lab.css": {
+        "type": "text/css"
+      },
+      "lib/loading.svg": {
+        "type": "image/svg+xml"
+      }
+    }
+  }
+}

@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Self-Paced Reading</title>
+    <style>
+      * { box-sizing: border-box; }
+      body { margin: 0; color: #192b42; background: white; font: 19px/1.5 system-ui, sans-serif; }
+      main { min-height: 100vh; display: grid; place-items: center; outline: none; }
+      article { text-align: left; width: min(660px, 92vw); margin: 48px auto; padding: 12px; }
+      h1 { font-size: 38px; letter-spacing: -1px; margin: 4px 0; }
+      p { margin: 12px 0; }
+      small { font-weight: 650; color: #49647a; }
+      .keys { display: flex; gap: 10px; flex-wrap: wrap; margin: 22px 0; }
+      .keys > div { flex: 1; padding: 14px; border: 1px solid #ccd7e2; border-radius: 9px; text-align: center; }
+      .sentence, .example { font: 28px/1.8 monospace; color: #647487; }
+      .sentence { width: min(940px, 94vw); text-align: left; margin-bottom: 30px; }
+      .example { background: #eff5fb; border-radius: 8px; padding: 14px; text-align: center; }
+      strong { font-weight: normal; color: #142d4b; }
+      kbd { display: inline-block; color: #192b42; background: #eff3f8; padding: 3px 10px; border-radius: 5px; font: bold 18px monospace; }
+      button { border: 0; border-radius: 8px; padding: 13px 24px; background: #163f73; color: white; font: 600 18px system-ui; cursor: pointer; margin: 10px 0; }
+      button:hover { background: #235691; }
+      .jspsych-content { text-align: center; }
+    </style>
+    <script src="jatos.js"></script>
+    <script src="jspsych.js"></script>
+    <script src="keyboard.js"></script>
+  </head>
+  <body>
+    <main>Connecting to JATOS…</main>
+    <script type="module">
+      // 1. Edit these settings and sentences, or override them in Study JSON Input.
+      const defaults = {
+        shuffle: true,
+        yesKey: 'j',
+        noKey: 'f',
+        items: [
+          { text: 'Nina put the blue cup on the shelf.', question: 'Was the cup blue?', answer: true },
+          { text: 'The children flew a kite near the lake.', question: 'Did the children fly a kite indoors?', answer: false },
+          { text: 'After lunch the gardener planted three apple trees.', question: 'Did the gardener plant the trees before lunch?', answer: false },
+          { text: 'A small dog slept under the kitchen table.', question: 'Was the dog under a table?', answer: true },
+          { text: 'Eli borrowed a bicycle from his older sister.', question: 'Did Eli borrow a car?', answer: false },
+          { text: 'The last train arrived ten minutes late.', question: 'Was the train delayed?', answer: true },
+        ],
+      }
+      const practice = {
+        text: 'Maya left her coat beside the door.',
+        question: 'Did Maya leave her coat by the door?',
+        answer: true,
+      }
+
+      function configure(input) {
+        const settings = { ...defaults, ...input }
+        const { shuffle, yesKey, noKey, items } = settings
+        if (typeof shuffle !== 'boolean') throw Error('Use true or false for shuffle.')
+        if (![yesKey, noKey].every(key => typeof key === 'string' && /^[a-z]$/.test(key)) || yesKey === noKey) {
+          throw Error('Choose two different lowercase letters for yesKey and noKey.')
+        }
+        const hasText = value => typeof value === 'string' && value.trim().length > 0
+        if (!Array.isArray(items) || !items.length || !items.every(item =>
+          hasText(item?.text) && hasText(item.question) && typeof item.answer === 'boolean')) {
+          throw Error('Give each item text, a question and a true or false answer.')
+        }
+        return settings
+      }
+
+      // 2. Run the study: instructions, practice, main sentences, then save.
+      const main = document.querySelector('main')
+      const message = (text) => {
+        main.textContent = text
+      }
+      const startup = setTimeout(
+        () => message('Unable to start. Check the JATOS connection and Study JSON Input.'),
+        15000,
+      )
+
+      jatos.onLoad(async () => {
+        clearTimeout(startup)
+        let settings
+        try {
+          settings = configure(jatos.studyJsonInput)
+        } catch (error) {
+          return message('Study configuration error. ' + error.message)
+        }
+        if (
+          innerWidth < 600 ||
+          innerHeight < 450 ||
+          matchMedia('(pointer: coarse) and (hover: none)').matches
+        ) {
+          return message('Use a desktop with a physical keyboard and a window at least 600 × 450 pixels.')
+        }
+        const trials = []
+        let currentTrial = null
+        const interruptions = []
+        let withdrawn = false
+        message('')
+        const jsPsych = initJsPsych({ display_element: main })
+        const timeline = []
+        const start = performance.now()
+        trackInterruptions()
+        jatos.addAbortButton({
+          text: 'Withdraw',
+          confirmText: 'Stop and discard this run?',
+          tooltip: 'Stop and discard this run',
+          msg: 'Participant withdrew',
+          action: withdraw,
+        })
+        // JATOS 3.11 appends a div. Make it keyboard accessible too.
+        const button = document.querySelector('div[title="Stop and discard this run"]')
+        button.setAttribute('role', 'button')
+        button.tabIndex = 0
+        button.onkeydown = event => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault()
+            button.click()
+          }
+        }
+        button.addEventListener('click', () => {
+          if (!withdrawn) {
+            record('withdrawal cancelled')
+            main.focus()
+          }
+        })
+
+        const { yesKey, noKey, items } = settings
+        const keys = `<div class="keys">
+          <div><kbd>${noKey.toUpperCase()}</kbd> No</div>
+          <div><kbd>${yesKey.toUpperCase()}</kbd> Yes</div>
+        </div>`
+
+        screen(`
+          <small>READING COMPREHENSION</small>
+          <h1>Self-Paced Reading</h1>
+          <p>Press <kbd>Space</kbd> to reveal one word at a time. Each new word hides the previous one.</p>
+          <div class="example">--- <strong>bird</strong> ---- ---- --- ----</div>
+          <p>Read at a comfortable pace. You cannot go back. After the last word,
+             press <kbd>Space</kbd> again and answer a question about the sentence.</p>
+          ${keys}
+          <p>Try one practice sentence with feedback, then read ${items.length} more.</p>`, 'Start practice')
+
+        addSentence(practice, 'practice', null)
+        const order = items.map((item, index) => index)
+        if (settings.shuffle) jsPsych.randomization.shuffle(order).forEach(addMain)
+        else order.forEach(addMain)
+
+        function addMain(index) {
+          addSentence(items[index], 'main', index)
+        }
+
+        // 3. Each word stays in its own position. Only the current word is visible.
+        function addSentence(item, phase, itemIndex) {
+          const words = item.text.trim().split(/\s+/)
+          const trial = {
+            ...item, trialIndex: trials.length, phase, itemIndex,
+            words: [], interrupted: false,
+          }
+          trials.push(trial)
+
+          function display(active) {
+            const line = words.map((word, i) => i === active
+              ? '<strong>' + escapeText(word) + '</strong>'
+              : '-'.repeat(word.length))
+            return `<div class="sentence">${line.join(' ')}</div><small>Space to advance</small>`
+          }
+
+          // The first press starts the sentence and is not a reading time.
+          timeline.push({
+            type: jsPsychHtmlKeyboardResponse,
+            choices: [' '],
+            stimulus: display(-1),
+            on_start() {
+              currentTrial = trial
+              trial.interrupted = document.hidden || !document.hasFocus()
+            },
+          })
+
+          words.forEach((word, index) => {
+            timeline.push({
+              type: jsPsychHtmlKeyboardResponse,
+              choices: [' '],
+              stimulus: () => display(index),
+              on_finish(data) {
+                trial.words.push({ index, word, rtMs: data.rt })
+              },
+            })
+          })
+
+          timeline.push({
+            type: jsPsychHtmlKeyboardResponse,
+            choices: [yesKey, noKey],
+            stimulus: `<article><h2>${escapeText(item.question)}</h2>${keys}</article>`,
+            on_finish(data) {
+              trial.response = data.response
+              trial.questionRtMs = data.rt
+              trial.correct = data.response === (item.answer ? yesKey : noKey)
+              currentTrial = null
+            },
+          })
+
+          if (phase === 'practice') {
+            timeline.push({
+              type: jsPsychHtmlKeyboardResponse,
+              choices: [' '],
+              stimulus: () => `<h2>${trial.correct ? 'Correct' : 'Incorrect'}</h2>
+                <p>The answer was ${item.answer ? "Yes" : "No"}. ${escapeText(item.text)}</p>
+                <p>Press <kbd>Space</kbd> to start the main task without feedback.</p>`,
+            })
+          }
+        }
+
+        await jsPsych.run(timeline)
+        if (withdrawn) return
+        button.remove()
+        await saveResults()
+
+        // 4. Save word times and question responses together for each sentence.
+        async function saveResults() {
+          const scored = trials.slice(1)
+          const correct = scored.filter(trial => trial.correct).length
+          const words = scored.flatMap(trial => trial.words)
+          const totalMs = words.reduce((sum, word) => sum + word.rtMs, 0)
+          message('Saving your responses…')
+          const result = {
+            schemaVersion: 1,
+            study: 'self-paced-reading',
+            studyVersion: '0.1',
+            status: 'completed',
+            framework: { name: 'jsPsych', version: jsPsych.version() },
+            config: settings,
+            trials,
+            interruptions,
+            summary: { correct, accuracy: correct / scored.length, meanWordMs: totalMs / words.length },
+          }
+          try {
+            // On 3.11.3 the end method appends any payload. Submit exactly once.
+            const save = jatos.submitResultData(result)
+            if (!save?.then) throw new Error('Submission unavailable')
+            await save
+            const end = jatos.endStudyWithoutRedirect(true)
+            if (!end?.then) throw new Error('Completion unavailable')
+            await end
+            message('Task complete. Thank you! You can close this window.')
+          } catch {
+            message(
+              'Saving or completion could not be confirmed. Please contact the researcher before closing.',
+            )
+          }
+        }
+
+        // Screen controls, interruptions and withdrawal
+        function screen(html, label) {
+          timeline.push({
+            type: jsPsychHtmlKeyboardResponse,
+            choices: 'NO_KEYS',
+            stimulus: `<article>${html}<button>${label}</button></article>`,
+            on_load() {
+              main.querySelector('button').onclick = () => jsPsych.finishTrial()
+            },
+          })
+        }
+
+        function escapeText(text) {
+          const span = document.createElement('span')
+          span.textContent = text
+          return span.innerHTML
+        }
+
+        function record(event) {
+          interruptions.push({
+            event,
+            trialIndex: currentTrial?.trialIndex ?? null,
+            elapsedMs: performance.now() - start,
+          })
+          if (currentTrial) currentTrial.interrupted = true
+        }
+
+        function trackInterruptions() {
+          window.addEventListener('blur', () => record('blur'))
+          document.addEventListener('visibilitychange', () => record(document.visibilityState))
+          document.addEventListener('fullscreenchange', () =>
+            record(document.fullscreenElement ? 'fullscreen' : 'exit'),
+          )
+        }
+
+        async function withdraw(reason) {
+          withdrawn = true
+          button.remove()
+          jsPsych.abortExperiment()
+          message('Withdrawing…')
+          try {
+            await jatos.abortStudy(reason)
+          } catch {
+            message('Withdrawal could not be confirmed. Close this window and contact the researcher.')
+          }
+        }
+      })
+
+    </script>
+  </body>
+</html>

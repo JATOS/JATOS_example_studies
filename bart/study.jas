@@ -1,0 +1,47 @@
+{
+  "version": "3",
+  "data": {
+    "uuid": "a696b0b9-4a08-41e4-a0bf-fd0b027101a6",
+    "title": "Balloon Analogue Risk Task (BART)",
+    "description": "# Balloon Analogue Risk Task (BART)\n\nClick **Run** and use a physical keyboard. Press **F** to pump or **J** to bank the points on the balloon. Press **Space** after each outcome. The goal is to collect virtual points. There is no monetary reward.\n\nThe demo starts with one practice balloon, then eight scored balloons. Each successful pump adds 10 points. Each balloon independently draws a hidden burst point uniformly from 1 through 16. The bursting pump earns nothing and loses all unbanked points. Banking ends the balloon, even at zero pumps.\n\n## Settings\n\nTry a shorter run in **Study Properties → Study JSON Input**.\n\n```json\n{\"balloons\": 3, \"maxPumps\": 8, \"pointsPerPump\": 5, \"pumpKey\": \"p\", \"bankKey\": \"b\"}\n```\n\nUse whole numbers for balloons (1–100), maxPumps (2–128, the latest possible burst) and pointsPerPump (1–1000). Choose different lowercase letters for the keys. Use {} to restore defaults.\n\n## Editing\n\nOpen **index.html** in the study assets. Edit the defaults near the top. The instructions, balloon display, decision loop and scoring are in the same file. Test the changes and export the study from JATOS.\n\n## Results\n\nThe trials array starts with practice at trialIndex 0. Each trial records burstAt, pumps (including a bursting pump), each decision and its response time in milliseconds, outcome, earned and lost points, and bankAfter. Practice never changes the bank. Check interrupted trials against the interruptions log.\n\nThe summary excludes practice. It reports totalPoints, bursts, banked and adjustedPumps. Adjusted pumps is the mean pump count on banked balloons, including zero. It is null if every scored balloon burst.\n\nThis short teaching example uses one balloon type. Changing the burst range or reward changes the decisions participants face. Avoid comparing scores across different settings.\n\n## Reference and licenses\n\nInspired by [Lejuez et al. (2002)](https://pubmed.ncbi.nlm.nih.gov/12075692/).\n\nExample under [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0). jsPsych 8 and the HTML keyboard response plugin are bundled locally with their licenses.\n\nCreated by the JATOS team.",
+    "groupStudy": false,
+    "groupSessionWriteScope": "SHARED",
+    "linearStudy": true,
+    "allowPreview": false,
+    "dirName": "bart",
+    "comments": "",
+    "studyInput": "{}",
+    "endRedirectUrl": "",
+    "studyEntryMsg": "",
+    "componentList": [
+      {
+        "uuid": "7809ff20-2ff2-490b-8f78-0cd4b55fe956",
+        "title": "Balloon Analogue Risk Task (BART)",
+        "htmlFilePath": "index.html",
+        "reloadable": false,
+        "active": true,
+        "comments": null,
+        "componentInput": null
+      }
+    ],
+    "batchList": [
+      {
+        "uuid": "af4314dd-086a-4980-a990-130d4f541d21",
+        "title": "Default",
+        "active": true,
+        "maxActiveMembers": null,
+        "maxTotalMembers": null,
+        "maxTotalWorkers": null,
+        "comments": null,
+        "batchInput": null,
+        "allowedWorkerTypes": [
+          "PersonalSingle",
+          "GeneralMultiple",
+          "Jatos",
+          "PersonalMultiple"
+        ]
+      }
+    ],
+    "config": {}
+  }
+}

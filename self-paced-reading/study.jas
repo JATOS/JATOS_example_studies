@@ -1,0 +1,47 @@
+{
+  "version": "3",
+  "data": {
+    "uuid": "5f5d7ed5-e2fc-45b1-916f-df9c9506d4af",
+    "title": "Self-Paced Reading",
+    "description": "# Self-Paced Reading\n\nClick **Run** and use a physical keyboard. Press **Space** to reveal the first word and again to advance. Each word disappears when the next appears. After the final word, press **Space** for a comprehension question. Press **F** for No or **J** for Yes.\n\nOne practice sentence gives feedback. Six main sentences follow in random order without feedback.\n\n## Settings\n\nCopy this example into **Study Properties → Study JSON Input** to try two new sentences in a fixed order with different keys.\n\n```json\n{\n  \"shuffle\": false,\n  \"yesKey\": \"y\",\n  \"noKey\": \"n\",\n  \"items\": [\n    {\"text\": \"Sam closed the gate.\", \"question\": \"Did Sam close the gate?\", \"answer\": true},\n    {\"text\": \"The parcel arrived on Tuesday.\", \"question\": \"Did it arrive on Friday?\", \"answer\": false}\n  ]\n}\n```\n\nUse two different lowercase letters. The items list replaces all main sentences. Use true for Yes and false for No. Omit settings to keep their defaults or enter {} to restore the demo.\n\n## Editing\n\nOpen **index.html** in the study assets. The settings, sentences and practice item are near the top. Each space separates words. Punctuation stays with the preceding word. Keep sentences short and preview them on the intended screen to check line breaks. Export the edited study from JATOS.\n\n## Results\n\nEach entry in trials contains the sentence, phase, original itemIndex, question, expected answer, response key, correctness and questionRtMs. Indices start at zero. Each words entry contains the word, its index and rtMs from presentation to the next Space press. The initial press is excluded.\n\nThe summary reports correct answers, accuracy and mean time across all main words. It excludes practice and includes interrupted trials. Check the interrupted flags and interruptions before analysis. These times include keypress latency. The original English examples are for teaching and have not been matched for word length or difficulty.\n\n## Reference and licenses\n\n[Just, Carpenter and Woolley (1982), Paradigms and processes in reading comprehension](https://pubmed.ncbi.nlm.nih.gov/6213735/).\n\nExample under [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0). jsPsych 8 and the HTML keyboard response plugin are bundled locally. License files are included.\n\nCreated by the JATOS team.",
+    "groupStudy": false,
+    "groupSessionWriteScope": "SHARED",
+    "linearStudy": true,
+    "allowPreview": false,
+    "dirName": "self-paced-reading",
+    "comments": "",
+    "studyInput": "{}",
+    "endRedirectUrl": "",
+    "studyEntryMsg": "",
+    "componentList": [
+      {
+        "uuid": "d4212d61-9884-4fe5-982d-1ce21f4fe86f",
+        "title": "Self-Paced Reading",
+        "htmlFilePath": "index.html",
+        "reloadable": false,
+        "active": true,
+        "comments": null,
+        "componentInput": null
+      }
+    ],
+    "batchList": [
+      {
+        "uuid": "d9f3dd87-8b5d-460b-bca2-188d3113cb59",
+        "title": "Default",
+        "active": true,
+        "maxActiveMembers": null,
+        "maxTotalMembers": null,
+        "maxTotalWorkers": null,
+        "comments": null,
+        "batchInput": null,
+        "allowedWorkerTypes": [
+          "PersonalSingle",
+          "GeneralMultiple",
+          "Jatos",
+          "PersonalMultiple"
+        ]
+      }
+    ],
+    "config": {}
+  }
+}

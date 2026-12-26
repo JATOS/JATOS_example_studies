@@ -1,0 +1,493 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Stroop Task</title>
+    <style>
+      * { box-sizing: border-box; }
+      body { margin: 0; color: #192b42; background: white; font: 19px/1.5 system-ui, sans-serif; }
+      main { min-height: 100vh; display: grid; place-items: center; outline: none; }
+      article { text-align: left; width: min(660px, 92vw); margin: 48px auto; padding: 12px; }
+      h1 { font-size: 38px; letter-spacing: -1px; margin: 4px 0; }
+      p { margin: 12px 0; }
+      small { font-weight: 650; color: #49647a; }
+      .keys { display: flex; gap: 10px; flex-wrap: wrap; margin: 22px 0; }
+      .keys b { flex: 1; padding: 14px; border: 1px solid #ccd7e2; border-radius: 9px; text-align: center; }
+      kbd { display: inline-block; color: #192b42; background: #eff3f8; padding: 3px 10px; border-radius: 5px; font: bold 18px monospace; }
+      button { border: 0; border-radius: 8px; padding: 13px 24px; background: #163f73; color: white; font: 600 18px system-ui; cursor: pointer; margin: 10px 0; }
+      button:hover { background: #235691; }
+      .stim { font: bold 60px Arial, sans-serif; }
+      .jspsych-content { text-align: center; }
+    </style>
+    <script src="jatos.js"></script>
+    <script src="jspsych.js"></script>
+    <script src="keyboard.js"></script>
+  </head>
+  <body>
+    <main>Connecting to JATOS…</main>
+    <script type="module">
+      // 1. Study settings
+      // Edit these defaults, or override individual settings in JATOS Study JSON Input.
+      const defaults = {
+        // Each key answers the INK color, regardless of the printed word.
+        colors: [
+          { id: 'red', word: 'RED', cssColor: '#c62828', key: 'r' },
+          { id: 'green', word: 'GREEN', cssColor: '#18733c', key: 'g' },
+          { id: 'blue', word: 'BLUE', cssColor: '#1751ba', key: 'b' },
+        ],
+        conditions: ['congruent', 'incongruent', 'neutral'],
+        neutralText: 'XXXX',
+        // Trial counts (experimentalTrials is the total across all blocks).
+        practiceTrials: 12,
+        experimentalTrials: 36,
+        blocks: 1,
+        // Times are in milliseconds. 1000 ms = 1 second.
+        fixationDuration: 400,
+        responseTimeout: 2000,
+        interTrialInterval: 350,
+        practiceFeedbackDuration: 600,
+        showPracticeFeedback: true,
+        profile: 'demo',
+        language: 'en',
+        fullscreen: false,
+        seed: null, // A number repeats the same order. null gives each run a new order.
+      }
+
+      // A longer example. All other settings stay the same.
+      const research = { experimentalTrials: 144, blocks: 4 }
+
+      // 2. Run the study: instructions, practice, main blocks, then save.
+      const main = document.querySelector('main')
+      const message = (text) => {
+        main.textContent = text
+      }
+      const startup = setTimeout(
+        () => message('Unable to start. Check the JATOS connection and Study JSON Input.'),
+        15000,
+      )
+
+      jatos.onLoad(async () => {
+        clearTimeout(startup)
+        let settings
+        try {
+          settings = configure(jatos.studyJsonInput)
+        } catch (error) {
+          return message('Study configuration error. ' + error.message)
+        }
+        if (
+          innerWidth < 600 ||
+          innerHeight < 450 ||
+          matchMedia('(pointer: coarse) and (hover: none)').matches
+        ) {
+          return message('Use a desktop with a physical keyboard and a window at least 600 × 450 pixels.')
+        }
+        const seed = settings.seed ?? crypto.getRandomValues(new Uint32Array(1))[0]
+        const trials = schedule(settings, seed)
+        let currentTrial = null
+        const interruptions = []
+        let withdrawn = false
+        message('')
+        const jsPsych = initJsPsych({ display_element: main })
+        const timeline = []
+        const start = performance.now()
+        trackInterruptions()
+        jatos.addAbortButton({
+          text: 'Withdraw',
+          confirmText: 'Stop and discard this run?',
+          tooltip: 'Stop and discard this run',
+          msg: 'Participant withdrew',
+          action: withdraw,
+        })
+        // JATOS 3.11 appends a div. Make it keyboard accessible too.
+        const button = document.querySelector('div[title="Stop and discard this run"]')
+        button.setAttribute('role', 'button')
+        button.tabIndex = 0
+        button.onkeydown = event => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault()
+            button.click()
+          }
+        }
+        button.addEventListener('click', () => {
+          if (!withdrawn) {
+            record('withdrawal cancelled')
+            main.focus()
+          }
+        })
+
+        // Start with practice, then let participants start each main block when ready.
+        showInstructions()
+        let lastBlock = -1
+        for (const trial of trials) {
+          if (trial.phase === 'main' && trial.blockIndex !== lastBlock) {
+            lastBlock = trial.blockIndex
+            const heading = lastBlock === 0 ? 'Practice complete' : 'Take a break'
+            screen(`
+              <h1>${heading}</h1>
+              <p>Block ${lastBlock + 1} of ${settings.blocks}.
+                 Keep responding to the ink color. No feedback this time.</p>
+              ${keyMapping()}`, 'Start block')
+          }
+          addTrial(trial)
+        }
+
+        await jsPsych.run(timeline)
+        if (withdrawn) return
+        button.remove()
+        if (document.fullscreenElement) await document.exitFullscreen().catch(() => {})
+        await saveResults()
+
+        // 3. Participant instructions and key examples
+        function showInstructions() {
+          // Build the instructions from the selected colors and keys.
+          function key(color) {
+            return `<kbd>${color.key.toUpperCase()}</kbd>`
+          }
+          function ink(color, text) {
+            return `<b style="color: ${color.cssColor}">${text}</b>`
+          }
+
+          const [first, second] = settings.colors
+          const examples = {
+            congruent: `${ink(first, first.word)} matches its ink. Press ${key(first)}.`,
+            incongruent: `${ink(second, first.word)} is printed in ${second.word.toLowerCase()}. Press ${key(second)}.`,
+            neutral: `For ${ink(first, settings.neutralText)}, press ${key(first)}.`,
+          }
+          let exampleText = ''
+          for (const condition of settings.conditions) {
+            exampleText += `<p>${examples[condition]}</p>`
+          }
+
+          // Edit participant instructions here.
+          const instructions = `
+            <small>COLOR &amp; ATTENTION</small>
+            <h1>Stroop Task</h1>
+            <p>Press the key for the <strong>ink color</strong>. Ignore what the word says.
+               Respond quickly and accurately after each +.</p>
+            ${keyMapping()}
+            ${exampleText}
+            <p>Use a physical keyboard. Continue only if you can tell the colors apart.
+               You have ${settings.responseTimeout / 1000} seconds per item.</p>
+            <small>${settings.practiceTrials} practice items
+              ${settings.showPracticeFeedback ? 'with feedback' : 'without feedback'}
+              · ${settings.experimentalTrials} main items without feedback</small><br>`
+          screen(instructions, 'Start practice', settings.fullscreen)
+        }
+
+        function keyMapping() {
+          let html = '<div class="keys">'
+          for (const color of settings.colors) {
+            html += `<b style="color: ${color.cssColor}">${color.word} <kbd>${color.key.toUpperCase()}</kbd></b>`
+          }
+          return html + '</div>'
+        }
+
+        // 4. What happens on one trial
+        // One Stroop trial: fixation, word, practice feedback, then a blank interval.
+        function addTrial(trial) {
+          const feedback = trial.phase === 'practice' && settings.showPracticeFeedback
+
+          // 1. Show a fixation cross. Ignore key presses.
+          timeline.push({
+            type: jsPsychHtmlKeyboardResponse,
+            stimulus: '<div class="stim">+</div>',
+            choices: 'NO_KEYS',
+            trial_duration: settings.fixationDuration,
+            on_start() {
+              currentTrial = trial
+              trial.interrupted = document.hidden || !document.hasFocus()
+            },
+          })
+
+          // 2. Show the word until a response or the deadline.
+          timeline.push({
+            type: jsPsychHtmlKeyboardResponse,
+            stimulus: `<div class="stim" style="color: ${trial.cssColor}">${trial.word}</div>`,
+            choices: settings.colors.map(color => color.key),
+            trial_duration: settings.responseTimeout,
+            post_trial_gap: feedback ? 0 : settings.interTrialInterval,
+            on_finish(data) {
+              trial.response = data.response
+              trial.rtMs = data.rt
+              trial.correct = data.response === trial.expectedResponse
+              trial.timedOut = data.response === null
+              currentTrial = null
+            },
+          })
+
+          // 3. Only practice trials can show feedback.
+          if (feedback) {
+            timeline.push({
+              type: jsPsychHtmlKeyboardResponse,
+              choices: 'NO_KEYS',
+              trial_duration: settings.practiceFeedbackDuration,
+              post_trial_gap: settings.interTrialInterval,
+              stimulus() {
+                if (trial.correct) return 'Correct'
+                const message = trial.timedOut ? 'Too slow' : 'Incorrect'
+                return `${message} · Correct key <kbd>${trial.expectedResponse.toUpperCase()}</kbd>`
+              },
+            })
+          }
+        }
+
+        // 5. Save all trials once the participant finishes.
+        async function saveResults() {
+          message('Saving your responses…')
+          const result = {
+            schemaVersion: 1,
+            study: 'stroop',
+            studyVersion: '0.1',
+            status: 'completed',
+            framework: { name: 'jsPsych', version: jsPsych.version() },
+            config: settings,
+            randomization: { seed, algorithm: 'Mulberry32' },
+            trials,
+            interruptions,
+            summary: summarize(trials),
+          }
+          try {
+            // On 3.11.3 the end method appends any payload. Submit exactly once.
+            const save = jatos.submitResultData(result)
+            if (!save?.then) throw new Error('Submission unavailable')
+            await save
+            const end = jatos.endStudyWithoutRedirect(true)
+            if (!end?.then) throw new Error('Completion unavailable')
+            await end
+            message('Task complete. Thank you! You can close this window.')
+          } catch {
+            message(
+              'Saving or completion could not be confirmed. Please contact the researcher before closing.',
+            )
+          }
+        }
+
+        // Screen controls, interruptions and withdrawal
+        function screen(html, label, fullscreen = false) {
+          const option = fullscreen ? '<label><input type="checkbox"> Use fullscreen</label><br>' : ''
+          timeline.push({
+            type: jsPsychHtmlKeyboardResponse,
+            choices: 'NO_KEYS',
+            stimulus: `<article>${html}${option}<button>${label}</button></article>`,
+            on_load() {
+              const button = main.querySelector('button')
+              button.onclick = async () => {
+                button.disabled = true
+                if (main.querySelector('input')?.checked) {
+                  try {
+                    await document.documentElement.requestFullscreen()
+                  } catch {
+                    record('fullscreen denied')
+                  }
+                }
+                if (!withdrawn) jsPsych.finishTrial()
+              }
+            },
+          })
+        }
+
+        function record(event) {
+          interruptions.push({
+            event,
+            trialIndex: currentTrial?.trialIndex ?? null,
+            elapsedMs: performance.now() - start,
+          })
+          if (currentTrial) currentTrial.interrupted = true
+        }
+
+        function trackInterruptions() {
+          window.addEventListener('blur', () => record('blur'))
+          document.addEventListener('visibilitychange', () => record(document.visibilityState))
+          document.addEventListener('fullscreenchange', () =>
+            record(document.fullscreenElement ? 'fullscreen' : 'exit'),
+          )
+        }
+
+        async function withdraw(reason) {
+          withdrawn = true
+          button.remove()
+          jsPsych.abortExperiment()
+          message('Withdrawing…')
+          try {
+            await jatos.abortStudy(reason)
+          } catch {
+            message('Withdrawal could not be confirmed. Close this window and contact the researcher.')
+          }
+        }
+      })
+
+      // 6. How we balance trials and calculate scores
+      // Build a balanced list before displaying anything.
+      function schedule(settings, seed) {
+        const shuffle = makeShuffle(seed)
+
+        function makeBlock(phase, blockIndex, count) {
+          // One round includes each ink color once per condition.
+          const combinations = []
+          for (const condition of settings.conditions) {
+            for (const ink of settings.colors) {
+              const otherColors = settings.colors.filter(color => color !== ink)
+              combinations.push({ condition, ink, otherColors: shuffle(otherColors) })
+            }
+          }
+
+          const trials = []
+          while (trials.length < count) {
+            for (const { condition, ink, otherColors } of shuffle(combinations)) {
+              let word = ink.word
+              if (condition === 'neutral') word = settings.neutralText
+              if (condition === 'incongruent') {
+                // Take turns using the other words so every mismatch occurs equally often.
+                const nextColor = otherColors.shift()
+                word = nextColor.word
+                otherColors.push(nextColor)
+              }
+              trials.push({
+                phase, blockIndex, condition, word,
+                inkColor: ink.id,
+                cssColor: ink.cssColor,
+                expectedResponse: ink.key,
+              })
+              if (trials.length === count) break
+            }
+          }
+          return shuffle(trials)
+        }
+
+        // Generate main blocks first so changing practice length keeps their order intact.
+        const main = []
+        for (let block = 0; block < settings.blocks; block++) {
+          main.push(makeBlock('main', block, settings.experimentalTrials / settings.blocks))
+        }
+        const practice = makeBlock('practice', 0, settings.practiceTrials)
+        const trials = practice.concat(main.flat())
+        trials.forEach((trial, index) => trial.trialIndex = index)
+        return trials
+      }
+
+      // Accuracy includes missed responses. Reaction times use correct responses only.
+      function summarize(trials) {
+        const main = trials.filter(trial => trial.phase === 'main')
+        const conditions = {}
+        for (const name of ['congruent', 'incongruent', 'neutral']) {
+          const rows = main.filter(trial => trial.condition === name)
+          const hits = rows.filter(trial => trial.correct)
+          let totalTime = 0
+          for (const hit of hits) totalTime += hit.rtMs
+          conditions[name] = {
+            n: rows.length,
+            correct: hits.length,
+            accuracy: rows.length ? hits.length / rows.length : null,
+            meanRtMs: hits.length ? totalTime / hits.length : null,
+          }
+        }
+
+        const matching = conditions.congruent.meanRtMs
+        const conflicting = conditions.incongruent.meanRtMs
+        let interferenceMs = null
+        if (matching !== null && conflicting !== null) interferenceMs = conflicting - matching
+        return { conditions, interferenceMs }
+      }
+
+      // Helpers for checking settings and repeating a random order
+      function check(ok, message) {
+        if (!ok) throw new Error(message)
+      }
+
+      function readable(hex) {
+        if (typeof hex !== 'string' || !/^#[a-f0-9]{6}$/i.test(hex)) return false
+        const [r, g, b] = hex
+          .slice(1)
+          .match(/../g)
+          .map((pair) => {
+            const x = parseInt(pair, 16) / 255
+            return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4
+          })
+        return 1.05 / (0.05 + 0.2126 * r + 0.7152 * g + 0.0722 * b) >= 4.5
+      }
+
+      function configure(input = {}) {
+        check(input && typeof input === 'object' && !Array.isArray(input), 'Use a JSON object.')
+        for (const name of Object.keys(input)) check(Object.hasOwn(defaults, name), 'Unknown setting: ' + name)
+        const profile = (input.profile ?? defaults.profile) === 'research' ? research : {}
+        const settings = { ...defaults, ...profile, ...input }
+        check(
+          ['demo', 'research'].includes(settings.profile) && settings.language === 'en',
+          'Choose demo or research and language en.',
+        )
+        for (const name of ['fullscreen', 'showPracticeFeedback'])
+          check(typeof settings[name] === 'boolean', name + ' must be true or false.')
+        function integer(name, min, max) {
+          check(
+            Number.isInteger(settings[name]) && settings[name] >= min && settings[name] <= max,
+            name + ' must be an integer from ' + min + ' to ' + max,
+          )
+        }
+        if (settings.seed !== null) integer('seed', 0, 4294967295)
+        for (const name of ['fixationDuration', 'responseTimeout', 'practiceFeedbackDuration'])
+          integer(name, 1, 10000)
+        integer('interTrialInterval', 0, 10000)
+        integer('blocks', 1, 20)
+        integer('experimentalTrials', 1, 1000)
+        const { colors, conditions } = settings
+        check(Array.isArray(colors) && colors.length >= 2 && colors.length <= 5, 'Choose 2 to 5 colors.')
+        for (const color of colors) {
+          check(
+            color && Object.keys(color).length === 4 && readable(color.cssColor),
+            'Supply four color fields and dark #RRGGBB ink.',
+          )
+          for (const [name, re] of Object.entries({
+            id: /^[a-z]{1,12}$/,
+            word: /^[A-Z]{1,10}$/,
+            key: /^[a-z]$/,
+          })) {
+            check(typeof color[name] === 'string' && re.test(color[name]), 'Invalid color ' + name)
+          }
+        }
+        for (const name of ['id', 'word', 'key', 'cssColor']) {
+          check(new Set(colors.map((x) => x[name].toLowerCase())).size === colors.length, 'Duplicate ' + name)
+        }
+        check(
+          typeof settings.neutralText === 'string' &&
+            /^X{1,10}$/.test(settings.neutralText) &&
+            !colors.some((x) => x.word === settings.neutralText),
+          'Use a distinct string of 1–10 Xs.',
+        )
+        check(
+          Array.isArray(conditions) &&
+            conditions.length &&
+            new Set(conditions).size === conditions.length &&
+            conditions.every((x) => defaults.conditions.includes(x)),
+          'Choose distinct supported conditions.',
+        )
+        const cells = colors.length * conditions.length
+        integer('practiceTrials', cells, 100)
+        const multiple = cells * settings.blocks * (conditions.includes('incongruent') ? colors.length - 1 : 1)
+        check(
+          settings.experimentalTrials % multiple === 0,
+          'experimentalTrials must be a multiple of ' + multiple,
+        )
+        return settings
+      }
+      function makeShuffle(seed) {
+        // Mulberry32, with a separate state from jsPsych and the rest of the page.
+        function random() {
+          seed = (seed + 0x6d2b79f5) >>> 0
+          let x = Math.imul(seed ^ (seed >>> 15), seed | 1)
+          x ^= x + Math.imul(x ^ (x >>> 7), x | 61)
+          return ((x ^ (x >>> 14)) >>> 0) / 4294967296
+        }
+        return function shuffle(items) {
+          for (let i = items.length - 1; i > 0; i--) {
+            const j = Math.floor(random() * (i + 1))
+            const saved = items[i]
+            items[i] = items[j]
+            items[j] = saved
+          }
+          return items
+        }
+      }
+    </script>
+  </body>
+</html>

@@ -1,0 +1,47 @@
+{
+  "version": "3",
+  "data": {
+    "uuid": "8c0dc0ab-960b-4a45-ae41-7529088442e1",
+    "title": "Eriksen Flanker Task",
+    "description": "# Eriksen Flanker Task\n\nClick **Run** and use a physical keyboard. Press the left or right arrow key for the **middle arrow**. For →→←→→ press left. The other arrows either match the target (congruent) or point the other way (incongruent).\n\nThe demo has 8 practice trials with feedback, then 32 main trials without feedback. Each trial starts with a fixation cross. The arrows stay until the first mapped keypress or timeout, followed by practice feedback if applicable and a blank interval.\n\n## Settings\n\nIn Study Properties, paste this into **Study JSON Input** to use F and J for two blocks of 32 trials.\n\n```json\n{\n  \"leftKey\": \"f\",\n  \"rightKey\": \"j\",\n  \"experimentalTrials\": 64,\n  \"blocks\": 2\n}\n```\n\nUse `{}` for the demo or `{\"profile\":\"research\"}` for four blocks of 32. You can override individual settings.\n\n- **leftKey**, **rightKey** — two different keys from ArrowLeft, ArrowRight or lowercase a–z. Use lowercase when responding.\n- **practiceTrials** — 4–80. **experimentalTrials** — 4–400 in total. **blocks** — 1–10 equal main blocks.\n- Choose multiples of four for practice and each main block. All four combinations of target direction and congruency occur equally often, shuffled independently within each block. Immediate repeats are possible.\n- Times are whole milliseconds from 1 to 10000. Defaults are **fixationDuration** 350, **responseTimeout** 1500, **practiceFeedbackDuration** 600 and **interTrialInterval** 300.\n\n## Editing\n\nOpen **Flanker.study.json** from the study assets in [lab.js Builder](https://lab.js.org/builder/). Edit the Instructions screen, the four rows in Balanced arrow combinations or the screens in One trial. Preview uses the demo settings.\n\nTo update the JATOS version, export **Offline data collection**. Copy style.css and script.js into the study assets. In script.js remove the root plugins list containing lab.plugins.Download and the final study.run() call. Keep index.html, which starts the study and saves results through JATOS. Replace the editable project with your saved copy. Test and export the study from JATOS.\n\n## Results\n\nResponses are saved once at the end. Withdrawal or closing early discards unsaved responses. The JSON result includes settings, trials in presentation order, interruptions and a summary. Each trial records phase, zero-based trial and block indices, arrows, target, condition, expected and actual key, correctness, timeout, interruption flag and lab.js response time in milliseconds from arrow presentation. A timeout counts as incorrect with null response and RT.\n\nThe summary excludes practice. **interferenceMs** is the mean correct RT for incongruent trials minus the mean correct RT for congruent trials. Undefined averages and differences are null. Interruptions are flagged and retained.\n\n## Reference and licenses\n\nThis arrow variant adapts the letter task of [Eriksen and Eriksen (1974)](https://doi.org/10.3758/BF03203267). It is a teaching example. Browser timing varies and the trial counts have no clinical validation.\n\nThe study code is licensed under Apache 2.0. lab.js 20.2.4 by Felix Henninger and contributors is also licensed under Apache 2.0. See the included library notices.\n\nCreated by the JATOS team.",
+    "groupStudy": false,
+    "groupSessionWriteScope": "SHARED",
+    "linearStudy": true,
+    "allowPreview": false,
+    "dirName": "flanker",
+    "comments": null,
+    "studyInput": "{\"profile\":\"demo\"}",
+    "endRedirectUrl": null,
+    "studyEntryMsg": null,
+    "componentList": [
+      {
+        "uuid": "61276456-fe3a-42f3-87b5-3e2958fb653d",
+        "title": "Eriksen Flanker Task",
+        "htmlFilePath": "index.html",
+        "reloadable": false,
+        "active": true,
+        "comments": null,
+        "componentInput": null
+      }
+    ],
+    "batchList": [
+      {
+        "uuid": "32c57960-80ad-49b6-b1ee-f506a5073426",
+        "title": "Default",
+        "active": true,
+        "maxActiveMembers": null,
+        "maxTotalMembers": null,
+        "maxTotalWorkers": null,
+        "comments": null,
+        "batchInput": null,
+        "allowedWorkerTypes": [
+          "PersonalSingle",
+          "GeneralMultiple",
+          "PersonalMultiple",
+          "Jatos"
+        ]
+      }
+    ],
+    "config": {}
+  }
+}
