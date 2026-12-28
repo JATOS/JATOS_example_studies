@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Collective Foraging</title>
+  <script src="jatos.slim.min.js"></script>
+  <style>
+    * { box-sizing:border-box }
+    body { margin:0; background:#102823; color:#f3f6ff; font:17px/1.45 system-ui }
+    main { width:min(94vw,620px); margin:3vh auto 76px }
+    header, #scores { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px }
+    header { color:#94dace; font-weight:650; margin-bottom:12px }
+    section { padding:clamp(12px,3vw,24px); background:#193c33; border:1px solid #31425e; border-radius:20px }
+    h1 { font-size:1.55em; margin:0 0 10px }
+    button { font:inherit; font-weight:700; color:#0a2330; background:#ffd787; border:0; padding:12px 20px; border-radius:12px; cursor:pointer; touch-action:manipulation }
+    button:hover { background:white }
+    canvas { display:block; width:100%; margin:12px 0; background:#09101f; border-radius:10px; touch-action:manipulation; cursor:crosshair }
+    #scores { font-weight:700 }
+    #stock { color:#b8f5ed; text-align:center; font-weight:600 }
+    #notice { text-align:center; margin:10px 0; min-height:1.5em }
+    #clock { font-variant-numeric:tabular-nums; color:white }
+  </style>
+</head>
+<body>
+<main>
+  <header><span id="mode">Collective Foraging</span><span id="clock"></span></header>
+  <section id="screen">Connecting to JATOS…</section>
+</main>
+<script>
+  const byId = id => document.getElementById(id)
+  const screenBox = byId('screen')
+  const colors = ['#65efcc','#ff929d','#92baff','#e9a1ff']
+  // Study JSON Input overrides these defaults.
+  const defaults = {durationSeconds:30, minPlayers:2, searchSeconds:2, showOthers:true}
+  const events = []
+  let settings, me, host, timer, lastTick, joinedAt, board
+  let stopped = false
+
+  jatos.onLoad(() => {
+    settings = {...defaults, ...jatos.studyJsonInput}
+    const {durationSeconds,minPlayers,searchSeconds,showOthers} = settings
+    if (![durationSeconds,minPlayers,searchSeconds].every(Number.isInteger) ||
+        durationSeconds < 5 || durationSeconds > 300 || minPlayers < 1 || minPlayers > 4 ||
+        searchSeconds < 1 || searchSeconds > 10 || typeof showOthers !== 'boolean') {
+      screenBox.textContent = 'Check Study JSON Input against the study description.'
+      return
+    }
+    jatos.addAbortButton({text:'Withdraw', confirmText:'Stop and discard this run?', style:'color:white;text-shadow:none;opacity:0.9;font-size:16px'})
+    screenBox.innerHTML = `<h1>Find the berry patches</h1>
+      <p>Tap a leafy square to search it. Each search takes ${searchSeconds} s. A berry earns you one point. Empty squares turn brown. Berries grow in clusters, so try nearby squares after a find.</p>
+      <p>Everyone searches the same map. Other players cannot take your berries. You can search each square once.</p>
+      <p>${showOthers ? 'Numbered dots show where others are searching or last searched. Their finds are private.' : 'Other players’ searches and finds are hidden.'}</p>
+      <p>Play starts with ${minPlayers} of up to four players. Find as many berries as you can in ${durationSeconds} seconds. Keep this tab visible.</p>
+      <button>Join game</button>`
+    screenBox.querySelector('button').onclick = () => {
+      screenBox.textContent = 'Joining…'
+      jatos.joinGroup({
+        onOpen:join, onMemberOpen:membership, onMemberClose:membership, onMemberLeave:membership,
+        onMessage:receive, onClose:lostConnection, onError:lostConnection,
+      }).catch(lostConnection)
+    }
+  })
+
+  function lostConnection() {
+    if (stopped) return
+    stopped = true
+    clearInterval(timer)
+    screenBox.textContent = 'Connection lost. Please withdraw and start another run.'
+  }
+
+  function join() {
+    me = String(jatos.groupMemberId)
+    screenBox.innerHTML = `<div id="scores"></div>
+      <canvas width="800" height="500" aria-label="Forest search grid"></canvas>
+      <div id="notice"></div><div id="stock"></div>`
+    const field = screenBox.querySelector('canvas')
+    field.onclick = event => {
+      if (stopped || !board?.running || board.players[me]?.searching) return
+      const x = Math.floor(event.offsetX * 8 / field.clientWidth)
+      const y = Math.floor(event.offsetY * 5 / field.clientHeight)
+      const cell = y*8 + x
+      if (host === me) search(me, cell)
+      else jatos.sendGroupMsgTo(host, {id:me, cell})
+    }
+    membership()
+  }
+
+  // Three non-overlapping 2 × 2 patches on an 8 × 5 grid.
+  function makeMap() {
+    const berries = []
+    const corners = Array.from({length:32},(_,i) => i).filter(i => i%8 < 7)
+    while (berries.length < 12) {
+      const i = corners.splice(Math.floor(Math.random()*corners.length),1)[0]
+      const patch = [i,i+1,i+8,i+9]
+      if (!patch.some(cell => berries.includes(cell))) berries.push(...patch)
+    }
+    return berries
+  }
+
+  // The lowest connected member ID runs the simulation. Everyone else sends search requests.
+  let waitingFor, recoveryTimeout
+  function membership() {
+    if (stopped || !me) return
+    const connected = jatos.groupChannels.map(String)
+    host = String(Math.min(...connected))
+    clearTimeout(recoveryTimeout)
+    waitingFor = null
+    if (host !== me) {
+      clearInterval(timer)
+      timer = null
+      return
+    }
+    // A replacement host may have joined just before the first board arrived.
+    // Ask everyone before starting from scratch. Silence is not an empty board.
+    if (!board && connected.length > 1) {
+      waitingFor = new Set(connected.filter(id => id !== me))
+      recoveryTimeout = setTimeout(lostConnection, 5000)
+      jatos.sendGroupMsg({requestBoard:me})
+      return
+    }
+    runBoard()
+  }
+
+  function runBoard() {
+    if (!board) {
+      board = {players:{}, berries:makeMap(), elapsed:0, running:false, over:false}
+    }
+    if (!timer) {
+      lastTick = performance.now()
+      timer = setInterval(tick, 100)
+    }
+    syncPlayers(jatos.groupChannels.map(String))
+    publish()
+  }
+
+  function syncPlayers(ids) {
+    for (const id of Object.keys(board.players)) {
+      if (!ids.includes(id)) {
+        delete board.players[id]
+      }
+    }
+    for (const id of ids) {
+      if (board.players[id]) continue
+      const slot = colors.findIndex((color,i) => !Object.values(board.players).some(p => p.slot === i))
+      board.players[id] = {slot, cell:null, searched:[], score:0, searching:false}
+    }
+    if (!board.running && ids.length >= settings.minPlayers) {
+      board.running = true
+      lastTick = performance.now()
+    }
+  }
+
+  function receive(message) {
+    if (stopped) return
+    if (message.requestBoard && message.requestBoard !== me) {
+      jatos.sendGroupMsgTo(message.requestBoard, {replyFrom:me, snapshot:board || null})
+    } else if (waitingFor?.delete(message.replyFrom)) {
+      if (message.snapshot && (!board || message.snapshot.elapsed > board.elapsed)) {
+        board = message.snapshot
+      }
+      if (!waitingFor.size) {
+        clearTimeout(recoveryTimeout)
+        waitingFor = null
+        runBoard()
+      }
+    } else if (message.board && message.host === host && host !== me) {
+      board = message.board
+      display()
+    } else if (host === me && board?.players[message.id]) {
+      search(message.id, message.cell)
+    }
+  }
+
+  function publish() {
+    jatos.sendGroupMsg({host:me, board})
+    display()
+  }
+
+  function search(id,cell) {
+    const p = board.players[id]
+    if (!board.running || p.searching || p.searched.includes(cell)) return
+    if (!Number.isInteger(cell) || cell < 0 || cell >= 40) return
+    p.cell = cell
+    p.searching = true
+    p.start = board.elapsed
+  }
+
+  function tick() {
+    if (stopped || host !== me) return
+    if (!board.running) return publish()
+    const now = performance.now()
+    const limit = settings.durationSeconds*1000
+    board.elapsed = Math.min(limit,board.elapsed + Math.round(now-lastTick))
+    lastTick = now
+    for (const p of Object.values(board.players)) {
+      if (!p.searching || board.elapsed-p.start < settings.searchSeconds*1000) continue
+      p.searching = false
+      p.searched.push(p.cell)
+      if (board.berries.includes(p.cell)) p.score++
+    }
+    board.over = board.elapsed === limit
+    if (board.over) jatos.setGroupFixed().catch(() => console.warn('Could not close group'))
+    publish()
+  }
+
+  // Record only changes in the participant's view.
+  let previous = ''
+  function display() {
+    const p = board.players[me]
+    if (!p) return
+    const ms = board.elapsed
+    if (joinedAt === undefined) joinedAt = ms
+    const members = Object.keys(board.players)
+    const others = {}
+    if (settings.showOthers) {
+      for (const id of members) {
+        if (id !== me) others[id] = board.players[id].cell
+      }
+    }
+    const state = {members, others, cell:p.cell, searching:p.searching, score:p.score}
+    if (JSON.stringify(state) !== previous) {
+      events.push({ms, ...state})
+      previous = JSON.stringify(state)
+    }
+    byId('clock').textContent = Math.ceil(settings.durationSeconds-ms/1000) + ' s'
+    byId('scores').textContent = members.length+' playing · Your berries: '+p.score+' · Searches: '+p.searched.length
+    byId('notice').textContent = !board.running ? 'Waiting for '+settings.minPlayers+' players…' :
+      p.searching ? 'Searching…' : p.searched.length === 40 ? 'All squares searched. Wait for the round to end.' :
+      p.cell === null ? 'Tap a leafy square to begin.' :
+      board.berries.includes(p.cell) ? 'Berry found! Choose another square.' : 'Empty. Choose another square.'
+    byId('stock').textContent = settings.showOthers ? 'White outline: you · Numbered dots: other players' : 'Other players’ searches are hidden.'
+    draw(p,others)
+    if (board.over) finish(p)
+  }
+
+  function draw(p,others) {
+    const ctx = screenBox.querySelector('canvas').getContext('2d')
+    function dot(x,y,r,color) {
+      ctx.fillStyle = color
+      ctx.beginPath()
+      ctx.arc(x,y,r,0,Math.PI*2)
+      ctx.fill()
+    }
+    for (let i=0;i<40;i++) {
+      ctx.save()
+      ctx.translate(i%8*100+50,Math.floor(i/8)*100+50)
+      const seen = p.searched.includes(i)
+      const found = seen && board.berries.includes(i)
+      ctx.fillStyle = found ? '#205047' : seen ? '#74513c' : '#347253'
+      ctx.fillRect(-49,-49,98,98)
+      if (found) {
+        dot(-12,-4,15,'#ff7785')
+        dot(12,-4,15,'#f35272')
+        dot(0,12,15,'#de375d')
+        dot(-16,-9,4,'#ffe9cc')
+        dot(8,-9,4,'#ffe9cc')
+        ctx.fillStyle = '#b2e676'
+        ctx.fill(new Path2D('M0 -17 Q-22 -15 -19 -33 Q-3 -33 0 -17 Q6 -35 21 -30 Q17 -13 0 -17'))
+      } else if (seen) {
+        dot(-10,-5,5,'#b48661')
+        dot(8,4,7,'#b48661')
+      } else {
+        ctx.fillStyle = '#81c47e'
+        ctx.fill(new Path2D('M0 16 Q-26 17 -29 -9 Q-3 -11 0 16 Q1 -15 29 -15 Q28 13 0 16'))
+        ctx.fillStyle = '#b3dd89'
+        ctx.fill(new Path2D('M0 4 Q-16 -14 0 -31 Q16 -14 0 4'))
+      }
+      if (p.cell === i) {
+        ctx.strokeStyle = 'white'
+        ctx.lineWidth = 5
+        ctx.strokeRect(-44,-44,88,88)
+        if (p.searching) {
+          ctx.fillStyle = '#ffd787'
+          ctx.fillRect(-38,32,76*(board.elapsed-p.start)/(settings.searchSeconds*1000),6)
+        }
+      }
+      for (const [id,cell] of Object.entries(others)) {
+        if (cell !== i) continue
+        const slot = board.players[id].slot
+        const x = slot%2 ? 28 : -28
+        const y = slot<2 ? -28 : 28
+        dot(x,y,16,colors[slot])
+        ctx.font = 'bold 22px system-ui'
+        ctx.fillStyle = '#102823'
+        ctx.textAlign = 'center'
+        ctx.fillText(String(slot+1),x,y+8)
+      }
+      ctx.restore()
+    }
+  }
+
+  function finish(p) {
+    stopped = true
+    clearInterval(timer)
+    byId('stock').textContent = 'Time up · You collected '+p.score+' of 12 berries.'
+    byId('notice').innerHTML = '<button>Save and finish</button>'
+    byId('notice').querySelector('button').onclick = async () => {
+      screenBox.textContent = 'Saving…'
+      try {
+        await jatos.submitResultData({
+          groupId:jatos.groupResultId, memberId:me, round:1, settings, joinedAt, elapsedMs:board.elapsed,
+          score:p.score, searched:p.searched, berries:board.berries, events
+        })
+        await jatos.endStudyWithoutRedirect(true)
+        screenBox.textContent = 'Task complete. Thank you! You can close this tab.'
+      } catch {
+        screenBox.textContent = 'Saving could not be confirmed. Please contact the researcher.'
+      }
+    }
+  }
+</script>
+</body>
+</html>

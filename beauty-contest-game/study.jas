@@ -1,0 +1,47 @@
+{
+  "version": "3",
+  "data": {
+    "uuid": "8bd08345-0730-4757-a13d-45ff98155509",
+    "title": "Beauty Contest Game",
+    "description": "# Beauty Contest Game\n\nHow do people reason about what others will choose? Compare the group average across rounds as players respond to feedback.\n\n## Try it\n\nOn the study page, open the dropdown next to **Run** and choose **Run 2x2**. JATOS opens 4 participant panels in one browser tab. Click **Join group** in each panel. Keep both group limits at 4. JATOS groups participants as they arrive.\n\nFor separate participants, share the same **General Multiple** link from **Study Links**.\n\nChoose a whole number from 0 to 100. The target is two thirds of the average of all four guesses. For example, 10, 20, 40 and 50 average 30. The target is 20, so the player who guessed 20 earns 12 points. Tied players divide the prize equally. Scoring uses the exact target before display rounding.\n\nClick **Next round** in each panel and **Save and finish** after the last round. If someone disconnects before the last guesses are in, withdraw and restart.\n\n## Edit\n\nThe demo uses three rounds with the same group. For one round with a smaller range, set **Study JSON Input** to\n\n```json\n{\"maximum\":60,\"rounds\":1}\n```\n\nUse whole numbers for maximum (1–1000) and rounds (1–50). Edit **index.html** for instructions and scoring. Points have no cash value.\n\n## Suggested comparison\n\nCompare the first and last rounds. Does the group mean fall as players see how others guessed? Use one mean per group per round.\n\n## Results\n\nJoin records by groupId and trials by round. Each participant saves their memberId, participant number, settings, trials and total points. Each trial includes guess, average, target, absolute distance, number of winners and points earned. Guesses are in the shared group session and can be inspected with browser tools. The interface shows feedback only after all four decisions.\n\n## Reference and license\n\nInspired by Nagel (1995), Unraveling in Guessing Games: An Experimental Study. [Related study](https://www.jstor.org/stable/2950991)\n\nJATOS team · [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0.txt)",
+    "groupStudy": true,
+    "groupSessionWriteScope": "SHARED",
+    "linearStudy": true,
+    "allowPreview": false,
+    "dirName": "beauty-contest-game",
+    "comments": null,
+    "studyInput": "{\"maximum\":100,\"rounds\":3}",
+    "endRedirectUrl": null,
+    "studyEntryMsg": null,
+    "componentList": [
+      {
+        "uuid": "a36beaf7-04e3-4f45-a019-b30e3ebf1d90",
+        "title": "Beauty Contest Game",
+        "htmlFilePath": "index.html",
+        "reloadable": false,
+        "active": true,
+        "comments": null,
+        "componentInput": null
+      }
+    ],
+    "batchList": [
+      {
+        "uuid": "74251e82-ab65-4c39-8e28-7a00a00ad3d7",
+        "title": "Default",
+        "active": true,
+        "maxActiveMembers": 4,
+        "maxTotalMembers": 4,
+        "maxTotalWorkers": null,
+        "comments": null,
+        "batchInput": null,
+        "allowedWorkerTypes": [
+          "GeneralMultiple",
+          "PersonalSingle",
+          "PersonalMultiple",
+          "Jatos"
+        ]
+      }
+    ],
+    "config": {}
+  }
+}

@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Emergency Evacuation</title>
+  <script src="jatos.slim.min.js"></script>
+  <style>
+    * { box-sizing:border-box }
+    body { margin:0; background:#10212c; color:#f3f6ff; font:17px/1.45 system-ui }
+    main { width:min(94vw,620px); margin:3vh auto 76px }
+    header, #scores { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px }
+    header { color:#ffd591; font-weight:650; margin-bottom:12px }
+    section { padding:clamp(12px,3vw,24px); background:#193544; border:1px solid #31425e; border-radius:20px }
+    h1 { font-size:1.55em; margin:0 0 10px }
+    button { font:inherit; font-weight:700; color:#0a2330; background:#ffc068; border:0; padding:12px 20px; border-radius:12px; cursor:pointer; touch-action:manipulation }
+    button:hover { background:white }
+    canvas { display:block; width:100%; margin:12px 0; background:#09101f; border-radius:10px; touch-action:manipulation; cursor:default }
+    #scores { font-weight:700 }
+    #info { color:#b8f5ed; text-align:center; font-weight:600 }
+    #notice { text-align:center; margin:10px 0; min-height:1.5em }
+    #routes { display:flex; gap:8px; margin:12px 0 }
+    #routes button {flex:1; padding:10px 0; font-size:16px; background:#82e8cd}
+    #routes button:disabled {background:#445764; color:#d5dde0; cursor:default}
+    #routes button[aria-pressed=true] {outline:3px solid white; background:#ffd591}
+    #clock { font-variant-numeric:tabular-nums; color:white }
+  </style>
+</head>
+<body>
+<main>
+  <header><span id="mode">Emergency Evacuation</span><span id="clock"></span></header>
+  <section id="screen">Connecting to JATOS…</section>
+</main>
+<script>
+  const byId = id => document.getElementById(id)
+  const screenBox = byId('screen')
+  const colors = ['#65efcc','#ff929d','#92baff','#e9a1ff']
+  // Study JSON Input overrides these defaults.
+  const defaults = {durationSeconds:30, minPlayers:2, informedPlayers:1, exitInterval:3}
+  // Travel time from the junction in seconds.
+  const routes = {A:6, B:4, C:6}
+  const exits = Object.keys(routes)
+  const events = []
+  let settings, me, host, timer, lastTick, joinedAt, board
+  let stopped = false
+
+  jatos.onLoad(() => {
+    settings = {...defaults, ...jatos.studyJsonInput}
+    const {durationSeconds,minPlayers,informedPlayers,exitInterval} = settings
+    if (![durationSeconds,minPlayers,informedPlayers,exitInterval].every(Number.isInteger) ||
+        durationSeconds < 5 || durationSeconds > 300 || minPlayers < 1 || minPlayers > 4 ||
+        informedPlayers < 0 || informedPlayers > 4 || exitInterval < 1 || exitInterval > 15) {
+      screenBox.textContent = 'Check Study JSON Input against the study description.'
+      return
+    }
+    jatos.addAbortButton({text:'Withdraw', confirmText:'Stop and discard this run?', style:'color:white;text-shadow:none;opacity:0.9;font-size:16px'})
+    screenBox.innerHTML = `<h1>Find a way out</h1>
+      <p>Get as many people out as possible in ${durationSeconds} seconds. Choose A, B or C to start walking. The buttons show travel times from the junction. Your marker has a white ring.</p>
+      <p>One exit is blocked. ${informedPlayers ? 'Selected players know which one.' : 'Nobody knows which one.'} If anyone reaches it, everyone gets a warning. Choose another exit to return through the junction.</p>
+      <p>You can switch routes at any time before you leave, losing your place in line. Each open exit lets one person through immediately, then one every ${exitInterval} s. Stay to see the team result.</p>
+      <p>Play starts with ${minPlayers} of up to four people. Keep this tab visible.</p>
+      <button>Join game</button>`
+    screenBox.querySelector('button').onclick = () => {
+      screenBox.textContent = 'Joining…'
+      jatos.joinGroup({
+        onOpen:join, onMemberOpen:membership, onMemberClose:membership, onMemberLeave:membership,
+        onMessage:receive, onClose:lostConnection, onError:lostConnection,
+      }).catch(lostConnection)
+    }
+  })
+
+  function lostConnection() {
+    if (stopped) return
+    stopped = true
+    clearInterval(timer)
+    screenBox.textContent = 'Connection lost. Please withdraw and start another run.'
+  }
+
+  function join() {
+    me = String(jatos.groupMemberId)
+    screenBox.innerHTML = `<div id="scores"></div>
+      <canvas width="800" height="420" aria-label="Three corridors meet at a central junction"></canvas>
+      <div id="info"></div><div id="routes"></div><div id="notice"></div>`
+    for (const exit of exits) {
+      const button = document.createElement('button')
+      button.id = exit
+      button.disabled = true
+      button.onclick = () => {
+        if (host === me) choose(me,exit)
+        else jatos.sendGroupMsgTo(host, {id:me,exit})
+      }
+      byId('routes').append(button)
+    }
+    membership()
+  }
+
+  function choose(id,exit) {
+    const p = board.players[id]
+    if (!board.running || p.outAt || !exits.includes(exit) || p.choice === exit) return
+    if (exit === board.blocked && (p.informed || board.revealed)) return
+    p.choice = exit
+    p.arrived = null
+  }
+
+  // The lowest connected member ID moves all players on one clock.
+  let waitingFor, recoveryTimeout
+  function membership() {
+    if (stopped || !me) return
+    const connected = jatos.groupChannels.map(String)
+    host = String(Math.min(...connected))
+    clearTimeout(recoveryTimeout)
+    waitingFor = null
+    if (host !== me) {
+      clearInterval(timer)
+      timer = null
+      return
+    }
+    // A replacement host may have joined just before the first board arrived.
+    // Ask everyone before starting from scratch. Silence is not an empty board.
+    if (!board && connected.length > 1) {
+      waitingFor = new Set(connected.filter(id => id !== me))
+      recoveryTimeout = setTimeout(lostConnection, 5000)
+      jatos.sendGroupMsg({requestBoard:me})
+      return
+    }
+    runBoard()
+  }
+
+  function runBoard() {
+    if (!board) {
+      board = {players:{}, elapsed:0, running:false, over:false, blocked:exits[Math.floor(Math.random()*3)],
+        revealed:false, nextFree:{A:0,B:0,C:0}, evacuated:0}
+    }
+    if (!timer) {
+      lastTick = performance.now()
+      timer = setInterval(tick, 100)
+    }
+    syncPlayers(jatos.groupChannels.map(String))
+    publish()
+  }
+
+  function syncPlayers(ids) {
+    for (const id of Object.keys(board.players)) {
+      if (!ids.includes(id)) {
+        delete board.players[id]
+      }
+    }
+    for (const id of ids) {
+      if (board.players[id]) continue
+      const slot = colors.findIndex((color,i) => !Object.values(board.players).some(p => p.slot === i))
+      board.players[id] = {slot, informed:false, corridor:null, distance:0, choice:null, arrived:null, outAt:null}
+    }
+    if (!board.running && ids.length >= settings.minPlayers) {
+      board.running = true
+      lastTick = performance.now()
+    }
+    if (board.running) assignInformation()
+  }
+
+  function receive(message) {
+    if (stopped) return
+    if (message.requestBoard && message.requestBoard !== me) {
+      jatos.sendGroupMsgTo(message.requestBoard, {replyFrom:me, snapshot:board || null})
+    } else if (waitingFor?.delete(message.replyFrom)) {
+      if (message.snapshot && (!board || message.snapshot.elapsed > board.elapsed)) {
+        board = message.snapshot
+      }
+      if (!waitingFor.size) {
+        clearTimeout(recoveryTimeout)
+        waitingFor = null
+        runBoard()
+      }
+    } else if (message.board && message.host === host && host !== me) {
+      board = message.board
+      display()
+    } else if (host === me && board?.players[message.id]) {
+      choose(message.id,message.exit)
+    }
+  }
+
+  function publish() {
+    jatos.sendGroupMsg({host:me, board})
+    display()
+  }
+
+  // Preserve existing roles and fill vacancies at random.
+  function assignInformation() {
+    const players = Object.values(board.players)
+    const candidates = players.filter(p => !p.informed)
+    let count = players.length - candidates.length
+    while (count < settings.informedPlayers && candidates.length) {
+      const index = Math.floor(Math.random()*candidates.length)
+      candidates.splice(index,1)[0].informed = true
+      count++
+    }
+  }
+
+  // Distance is walking time in milliseconds from the junction.
+  function walk(p,dt) {
+    if (!p.choice || p.outAt || p.arrived) return
+    if (p.corridor !== p.choice) {
+      if (p.distance > dt) {
+        p.distance -= dt
+        return
+      }
+      dt -= p.distance
+      p.distance = 0
+      p.corridor = p.choice
+    }
+    const length = routes[p.corridor]*1000
+    p.distance = Math.min(length,p.distance+dt)
+    if (p.distance === length) {
+      p.arrived = board.elapsed
+      p.tie = Math.random()
+      if (p.corridor === board.blocked) board.revealed = true
+    }
+  }
+
+  function tick() {
+    if (stopped || host !== me) return
+    if (!board.running) return publish()
+    const now = performance.now()
+    const limit = settings.durationSeconds*1000
+    const dt = Math.min(limit-board.elapsed,Math.round(now-lastTick))
+    lastTick = now
+    board.elapsed += dt
+    const players = Object.values(board.players)
+    for (const p of players) walk(p,dt)
+
+    // First come, first served. Break ties in the same tick randomly.
+    for (const exit of exits) {
+      if (exit === board.blocked || board.elapsed < board.nextFree[exit]) continue
+      const queue = players.filter(p => p.corridor === exit && p.arrived && !p.outAt)
+      queue.sort((a,b) => a.arrived-b.arrived || a.tie-b.tie)
+      if (queue.length) {
+        queue[0].outAt = board.elapsed
+        board.evacuated++
+        board.nextFree[exit] = board.elapsed + settings.exitInterval*1000
+      }
+    }
+    board.over = board.elapsed === limit || players.every(p => p.outAt)
+    if (board.over) jatos.setGroupFixed().catch(() => console.warn('Could not close group'))
+    publish()
+  }
+
+  let previous = ''
+  function display() {
+    const p = board.players[me]
+    if (!p) return
+    if (joinedAt === undefined) joinedAt = board.elapsed
+    const known = board.revealed || p.informed || board.over
+    const ids = Object.keys(board.players)
+    const state = {members:ids, informed:p.informed, revealed:board.revealed, choice:p.choice,
+      corridor:p.corridor, arrived:p.arrived, outAt:p.outAt, evacuated:board.evacuated}
+    if (JSON.stringify(state) !== previous) {
+      events.push({ms:board.elapsed, distanceMs:p.distance, ...state})
+      previous = JSON.stringify(state)
+    }
+    byId('clock').textContent = Math.ceil(settings.durationSeconds-board.elapsed/1000) + ' s'
+    byId('scores').textContent = ids.length+' connected · '+board.evacuated+' evacuated'
+    byId('info').textContent = !board.running ? 'Waiting for '+settings.minPlayers+' players…' :
+      known ? 'Exit '+board.blocked+' is blocked.' : 'One exit is blocked. Watch the others.'
+    for (const exit of exits) {
+      const blocked = known && exit === board.blocked
+      const button = byId(exit)
+      button.textContent = exit+' · '+(blocked ? 'Blocked' : routes[exit]+' s')
+      button.disabled = !board.running || blocked || !!p.outAt || board.over
+      button.setAttribute('aria-pressed',String(!blocked && exit === p.choice))
+    }
+    byId('notice').textContent = p.outAt ? 'You made it out. Waiting for the team…' :
+      !p.choice ? 'Choose an exit when play starts.' :
+      known && p.choice === board.blocked ? 'Choose a different exit.' :
+      p.arrived ? 'In line at '+p.choice+' · Next opening in '+Math.ceil((board.nextFree[p.choice]-board.elapsed)/1000)+' s' :
+      p.corridor !== p.choice ? 'Returning to the junction…' : 'Walking to '+p.choice
+    draw(known)
+    if (board.over) finish(p)
+  }
+
+  function draw(known) {
+    const ctx = screenBox.querySelector('canvas').getContext('2d')
+    const doors = {A:[90,300], B:[400,94], C:[710,300]}
+    ctx.fillStyle = '#0c2030'
+    ctx.fillRect(0,0,800,420)
+    function box(x,y,w,h,color) {
+      ctx.fillStyle = color
+      ctx.fillRect(x,y,w,h)
+    }
+    function label(text,x,y,color) {
+      ctx.fillStyle = color
+      ctx.textAlign = 'center'
+      ctx.font = 'bold 22px system-ui'
+      ctx.fillText(text,x,y)
+    }
+    // Floor plan with a T junction and three gates.
+    for (const x of [30,500]) {
+      box(x,22,270,176,'#31495a')
+      box(x+5,27,260,166,'#1c3446')
+      box(x+112,27,5,166,'#31495a')
+      box(x+117,107,148,5,'#31495a')
+    }
+    box(25,221,750,158,'#36586a')
+    box(321,35,158,330,'#36586a')
+    for (let x=160;x<660;x+=32) box(x,298,16,4,'#7896a3')
+    for (let y=136;y<264;y+=32) box(398,y,4,16,'#7896a3')
+    label('JUNCTION',400,407,'#a1c2ce')
+    for (const exit of exits) {
+      const [x,y] = doors[exit]
+      const blocked = known && board.blocked === exit
+      const color = blocked ? '#ff8b79' : '#93e7da'
+      const horizontal = exit === 'B'
+      box(horizontal ? 320 : x-4,horizontal ? y-4 : 220,horizontal ? 160 : 8,horizontal ? 8 : 160,color)
+      label(exit,horizontal ? x : x+(exit==='A'?-30:30),horizontal ? 72 : 307,color)
+      if (blocked) label('×',x,y+8,'#ffe7df')
+    }
+    for (const [id,p] of Object.entries(board.players)) {
+      if (p.outAt) continue
+      const [dx,dy] = doors[p.corridor] || [400,300]
+      const fraction = p.distance / ((routes[p.corridor] || 1)*1000)
+      const x = 400+(dx-400)*fraction+(p.slot%2 ? 24 : -24)
+      const y = 300+(dy-300)*fraction+(p.slot<2 ? -24 : 24)
+      ctx.beginPath()
+      ctx.arc(x,y,20,0,Math.PI*2)
+      ctx.fillStyle = colors[p.slot]
+      ctx.fill()
+      ctx.strokeStyle = id === me ? 'white' : '#142434'
+      ctx.lineWidth = id === me ? 5 : 2
+      ctx.stroke()
+      label(String(p.slot+1),x,y+8,'#0c2030')
+    }
+  }
+
+  function finish(p) {
+    stopped = true
+    clearInterval(timer)
+    byId('routes').replaceChildren()
+    byId('info').textContent = p.outAt ? 'You escaped through '+p.corridor+'.' : 'Time ran out before you escaped.'
+    byId('notice').innerHTML = '<button>Save and finish</button>'
+    byId('notice').querySelector('button').onclick = async () => {
+      screenBox.textContent = 'Saving…'
+      try {
+        await jatos.submitResultData({
+          groupId:jatos.groupResultId, memberId:me, round:1, settings, joinedAt, elapsedMs:board.elapsed,
+          blocked:board.blocked, escapedVia:p.outAt ? p.corridor : null, escapedAt:p.outAt,
+          teamEvacuated:board.evacuated, events
+        })
+        await jatos.endStudyWithoutRedirect(true)
+        screenBox.textContent = 'Task complete. Thank you! You can close this tab.'
+      } catch {
+        screenBox.textContent = 'Saving could not be confirmed. Please contact the researcher.'
+      }
+    }
+  }
+</script>
+</body>
+</html>

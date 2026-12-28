@@ -1,0 +1,47 @@
+{
+  "version": "3",
+  "data": {
+    "uuid": "6a12bba0-e5f7-4644-a1ee-67f01b969cce",
+    "title": "Human–AI Team Collaboration",
+    "description": "# Human–AI Team Collaboration\n\nDo people change their choices after discussing a decision and hearing an AI teammate’s recommendation?\n\n## Set up the AI\n\nUse JATOS 4.0 with an OpenAI-compatible server such as Ollama. On the JATOS host, an administrator sets **jatos.ai.openaiCompatible.proxy.serverUrl** to the model server origin (for example http://127.0.0.1:11434 for local Ollama). Enable the OpenAI-compatible proxy for this study, allow **/v1/chat/completions** and at least one request per run. Configure credentials only through JATOS. The example uses **gemma3:1b** installed on the model server.\n\n## Try it\n\nOn the study page, open the dropdown next to **Run** and choose **Run 3x1**. JATOS opens 3 participant panels in one browser tab. Click **Join group** in each panel. Keep both group limits at 3. The AI uses a single shared request and needs no fourth panel.\n\nFor separate participants, share the same **General Multiple** link from **Study Links**.\n\nVote privately, compare your reference notes in chat and click **Ask AI teammate** in each panel. After everyone requests advice, participant 1 sends the candidate profiles and group messages through the JATOS proxy. Votes and unshared notes stay out of the prompt. Read the shared reply and vote again in each panel to save.\n\nUse synthetic messages for testing. Chat goes to the configured provider and is saved with the reply. If someone disconnects before advice arrives or the request fails, withdraw and restart after checking the connection and model.\n\n## Edit\n\nSet **Study JSON Input** to choose an installed model and require 1–5 messages per person. The default is one. Try\n\n```json\n{\"model\":\"gemma3:1b\",\"messagesPerPerson\":2}\n```\n\nEdit **index.html** for the profiles, notes and AI prompt. The browser waits up to 90 seconds.\n\n## Suggested comparison\n\nCompare groups with the Hidden Profile version without AI. Randomly assign whole groups and keep the discussion minimum constant. Does adding advice change the fraction of final votes for Blake?\n\n## Results\n\nJoin records by groupId and round. Compare initialVote and finalVote with the recommendation in advice.text. Each participant saves their note, votes, changed flag, model details and a copy of the discussion and advice. Count the transcript once per group. With all notes pooled, Blake has four skills, Alex three and Casey two.\n\nAI advice may vary or be wrong. The exercise combines discussion and advice, so vote changes alone cannot isolate the AI’s effect. All notes are visible in the source.\n\nWithdrawal discards the participant’s own run. Text already shared can remain in other participants’ results. It cannot be recalled from the AI service.\n\n## Reference and license\n\nBased on the Hidden Profile example, inspired by Stasser & Titus (1985), Pooling of unshared information in group decision making.\n\nJATOS team · [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0.txt)",
+    "groupStudy": true,
+    "groupSessionWriteScope": "SHARED",
+    "linearStudy": true,
+    "allowPreview": false,
+    "dirName": "human-ai-team",
+    "comments": null,
+    "studyInput": "{\"model\":\"gemma3:1b\",\"messagesPerPerson\":1}",
+    "endRedirectUrl": null,
+    "studyEntryMsg": null,
+    "componentList": [
+      {
+        "uuid": "acbeeff1-a2aa-444b-b21d-1a951924b268",
+        "title": "Human–AI Team Collaboration",
+        "htmlFilePath": "index.html",
+        "reloadable": false,
+        "active": true,
+        "comments": null,
+        "componentInput": null
+      }
+    ],
+    "batchList": [
+      {
+        "uuid": "43990071-cc11-4d65-92f3-c88ef1f688fe",
+        "title": "Default",
+        "active": true,
+        "maxActiveMembers": 3,
+        "maxTotalMembers": 3,
+        "maxTotalWorkers": null,
+        "comments": null,
+        "batchInput": null,
+        "allowedWorkerTypes": [
+          "PersonalMultiple",
+          "PersonalSingle",
+          "Jatos",
+          "GeneralMultiple"
+        ]
+      }
+    ],
+    "config": {}
+  }
+}

@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Repeated Prisoner’s Dilemma</title>
+  <script src="jatos.slim.min.js"></script>
+  <style>
+    body { background:#f3f2ed; color:#192f3a; font:18px/1.5 system-ui; margin:0; }
+    main { max-width:600px; margin:8vh auto; padding:16px 16px 64px; }
+    header { color:#17685e; font-weight:650; margin-bottom:12px; }
+    section { padding:clamp(18px,4vw,36px); border-radius:20px; background:white; box-shadow:0 10px 40px #19394712; }
+    h1 { font-size:1.55em; line-height:1.25; margin:0 0 16px; }
+    button { font:inherit; font-weight:600; padding:12px 16px; border:0; border-radius:10px; cursor:pointer; color:white; background:#12675e; }
+    button:hover { background:#084940; }
+    table { width:100%; border-spacing:4px; font-size:clamp(13px,3vw,17px); margin:16px 0; }
+    th, td { padding:10px 2px; text-align:center; border-radius:6px; }
+    td { background:#edf2f6; }
+    td b { color:#12675e; }
+    .chosen { background:#d3f0e5; outline:2px solid #12675e; }
+    #options { display:flex; gap:12px; }
+    #options button { flex:1; }
+  </style>
+</head>
+<body>
+<main>
+  <header id="status">Repeated Prisoner’s Dilemma</header>
+  <section id="screen" aria-live="polite">Connecting to JATOS…</section>
+</main>
+<script>
+  const screenBox = document.querySelector('#screen')
+  const statusLine = document.querySelector('#status')
+  const trials = []
+  const choices = ['Cooperate', 'Defect']
+  let rounds, payoff, members, participant
+  let round = 1
+  let total = 0
+  let stopped = false
+
+  // Each number is your payoff. Rows are your choices, columns are your partner’s.
+  jatos.onLoad(() => {
+    const settings = jatos.studyJsonInput
+    rounds = settings.rounds ?? 4
+    const reward = settings.reward ?? 3
+    const temptation = settings.temptation ?? 5
+    const punishment = settings.punishment ?? 1
+    const sucker = settings.sucker ?? 0
+    if (!Number.isInteger(rounds) || rounds < 1 || rounds > 50 ||
+        ![reward, temptation, punishment, sucker].every(Number.isSafeInteger) ||
+        !(1000 >= temptation && temptation > reward && reward > punishment && punishment > sucker && sucker >= 0)) {
+      screenBox.textContent = 'Check the rounds and payoff values in Study JSON Input. See the study description.'
+      return
+    }
+    payoff = [[reward, sucker], [temptation, punishment]]
+    // Each player writes a separate key, even when both choose at once.
+    jatos.groupSessionVersioning = false
+    jatos.addAbortButton({text:'Withdraw', confirmText:'Stop and discard this run?'})
+    screenBox.innerHTML = `<h1>Cooperate or defect?</h1>
+      <p>You play ${rounds === 1 ? 'one round' : rounds + ' rounds with the same partner'}.
+      Choose independently. Both choices appear once you have both decided.</p>
+      <p>If both cooperate, each earns ${reward} points. If both defect, each earns ${punishment}.
+      If only one defects, that player earns ${temptation} and the other earns ${sucker}.</p>
+      <p>Try to earn as many points as possible. Points have no cash value.</p>
+      <button>Join a partner</button>`
+    screenBox.querySelector('button').onclick = () => {
+      screenBox.textContent = 'Joining…'
+      jatos.joinGroup({
+        onOpen: update, onMemberOpen: update, onGroupSession: update,
+        onMemberLeave: disconnected, onMemberClose: disconnected,
+        onError: disconnected, onClose: disconnected,
+      }).catch(disconnected)
+    }
+  })
+
+  function disconnected() {
+    if (stopped || trials.length === rounds) return
+    stopped = true
+    screenBox.textContent = 'The group lost a connection. Please withdraw and start again with a new group.'
+  }
+
+  function update() {
+    // Let each player read the feedback before advancing.
+    if (stopped || trials.length === round) return
+    if (!members) {
+      screenBox.textContent = `Waiting for a partner · ${jatos.groupChannels.length} of 2 connected`
+      if (jatos.groupChannels.length !== 2) return
+      members = jatos.groupChannels.map(Number).sort((a, b) => a - b)
+      participant = members.indexOf(Number(jatos.groupMemberId)) + 1
+    }
+    statusLine.textContent = `Repeated Prisoner’s Dilemma · Round ${round} of ${rounds}`
+    const decisions = members.map(id => jatos.groupSession.get(round + '-' + id))
+    const mine = decisions[participant - 1]
+    const other = decisions[2 - participant]
+    if (mine == null) {
+      // Keep the choice screen unchanged if the other person submits first.
+      if (!screenBox.querySelector('#options')) ask()
+    } else if (other == null) {
+      screenBox.textContent = `You chose ${choices[mine]}. Waiting for your partner…`
+    } else {
+      feedback(mine, other)
+    }
+  }
+
+  function table(mine, other) {
+    // Read the same matrix in reverse for the partner’s points.
+    function cell(row, column) {
+      const selected = row === mine && column === other
+      return `<td class="${selected ? 'chosen' : ''}"><b>${payoff[row][column]}</b> / ${payoff[column][row]}</td>`
+    }
+    return `<table>
+      <caption>Points in each cell: <b>you</b> / partner</caption>
+      <tr><th></th><th>Partner<br>cooperates</th><th>Partner<br>defects</th></tr>
+      <tr><th>You cooperate</th>${cell(0,0)}${cell(0,1)}</tr>
+      <tr><th>You defect</th>${cell(1,0)}${cell(1,1)}</tr>
+    </table>`
+  }
+
+  function ask() {
+    screenBox.innerHTML = `<h1>Make your choice</h1>${table()}
+      <div id="options"><button>Cooperate</button><button>Defect</button></div>`
+    screenBox.querySelectorAll('button').forEach((button, index) => {
+      button.onclick = () => {
+        button.parentElement.querySelectorAll('button').forEach(option => option.disabled = true)
+        jatos.groupSession.set(round + '-' + jatos.groupMemberId, index).catch(disconnected)
+      }
+    })
+  }
+
+  function feedback(mine, other) {
+    const choice = choices[mine]
+    const partnerChoice = choices[other]
+    const earned = payoff[mine][other]
+    const partnerEarned = payoff[other][mine]
+    total += earned
+    trials.push({round, choice, partnerChoice, earned, partnerEarned})
+    screenBox.innerHTML = `<h1>You earned ${earned} points</h1>
+      <p>You chose <b>${choice}</b>. Your partner chose <b>${partnerChoice}</b>.</p>
+      ${table(mine, other)}
+      <p>Your partner earned ${partnerEarned} points. Your running total is <b>${total}</b>.</p>
+      <button>${round === rounds ? 'Save and finish' : 'Next round'}</button>`
+    screenBox.querySelector('button').onclick = () => {
+      if (round === rounds) return save()
+      round++
+      update()
+    }
+  }
+  async function save() {
+    stopped = true
+    screenBox.textContent = 'Saving…'
+    try {
+      await jatos.submitResultData({
+        groupId:jatos.groupResultId, memberId:jatos.groupMemberId, participant, rounds, payoff, trials, total,
+      })
+      await jatos.endStudyWithoutRedirect(true)
+      statusLine.textContent = 'Repeated Prisoner’s Dilemma'
+      screenBox.innerHTML = `<h1>Task complete</h1>You earned ${total} points. Thank you! You can close this tab.`
+    } catch {
+      screenBox.textContent = 'Saving could not be confirmed. Please contact the researcher.'
+    }
+  }
+</script>
+</body>
+</html>

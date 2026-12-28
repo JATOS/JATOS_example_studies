@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Trust Game</title>
+  <script src="jatos.slim.min.js"></script>
+  <style>
+    body { background:#f3f2ed; color:#192f3a; font:18px/1.5 system-ui; margin:0; }
+    main { max-width:600px; margin:8vh auto; padding:16px 16px 64px; }
+    header { color:#17685e; font-weight:650; margin-bottom:12px; }
+    section { padding:clamp(18px,4vw,36px); border-radius:20px; background:white; box-shadow:0 10px 40px #19394712; }
+    h1 { font-size:1.55em; line-height:1.25; margin:0 0 16px; }
+    input, button { padding:12px 18px; border-radius:10px; font:inherit; }
+    input { width:5em; border:1px solid #71898b; margin:8px 0; display:block; }
+    button { font-weight:600; cursor:pointer; color:white; background:#12675e; border:0; }
+    button:hover { filter:brightness(.85); }
+    .transfer { background:#e4f3ef; border-radius:12px; padding:16px; }
+    .transfer strong { display:block; font-size:1.55em; }
+    #preview { color:#17685e; }
+  </style>
+</head>
+<body>
+<main>
+  <header id="status">Trust Game</header>
+  <section id="screen" aria-live="polite">Connecting to JATOS…</section>
+</main>
+<script>
+  const screenBox = document.querySelector('#screen')
+  const statusLine = document.querySelector('#status')
+  const trials = []
+  let points, rounds, multiplier, firstInvestor
+  let round = 1
+  let total = 0
+  let stopped = false
+
+  // Change these defaults or use Study JSON Input in JATOS.
+  jatos.onLoad(() => {
+    points = jatos.studyJsonInput.points ?? 10
+    rounds = jatos.studyJsonInput.rounds ?? 4
+    multiplier = jatos.studyJsonInput.multiplier ?? 3
+    if (!Number.isInteger(multiplier) || multiplier < 2 || multiplier > 10 ||
+        !Number.isInteger(points) || points < 1 || points > 1000 ||
+        !Number.isInteger(rounds) || rounds < 1 || rounds > 50) {
+      screenBox.textContent = 'Use whole numbers for points (1–1000), rounds (1–50) and multiplier (2–10).'
+      return
+    }
+    jatos.addAbortButton({text:'Withdraw', confirmText:'Stop and discard this run?'})
+    screenBox.innerHTML = `<h1>How much will you send?</h1>
+      <p>Each round the investor starts with ${points} points and the trustee starts with zero.</p>
+      <p>The <b>investor</b> chooses how many points to send, from zero to the full amount, and keeps the rest.
+      We multiply the amount sent by ${multiplier}.</p>
+      <p>The <b>trustee</b> can return any part of the amount received, including zero.
+      The investor gets exactly what the trustee returns. Each person earns the points they end up with.</p>
+      <p>${rounds === 1 ? 'You play once.' : 'You play ' + rounds + ' rounds with the same partner and switch roles after each round.'}
+      Points have no cash value.</p><button>Join a partner</button>`
+    screenBox.querySelector('button').onclick = () => {
+      screenBox.textContent = 'Waiting for a partner to join…'
+      jatos.joinGroup({
+        onOpen: update, onMemberOpen: update, onGroupSession: update,
+        onMemberLeave: disconnected, onMemberClose: disconnected,
+        onError: disconnected, onClose: disconnected,
+      }).catch(disconnected)
+    }
+  })
+
+  function disconnected() {
+    if (stopped || trials.length === rounds) return
+    stopped = true
+    screenBox.textContent = 'The pair lost connection. Please withdraw and start again with a partner.'
+  }
+
+  // The investor writes the transfer. The trustee writes the return.
+  function send(key, value) {
+    screenBox.textContent = 'Sending…'
+    jatos.groupSession.set(key + round, value).catch(disconnected)
+  }
+
+  function update() {
+    // Keep feedback visible until this participant advances.
+    if (stopped || trials.length === round) return
+    if (firstInvestor === undefined) {
+      if (jatos.groupChannels.length !== 2) return
+      firstInvestor = Number(jatos.groupMemberId) === Math.min(...jatos.groupChannels)
+    }
+    const investing = firstInvestor === (round % 2 === 1)
+    const role = investing ? 'Investor' : 'Trustee'
+    statusLine.textContent = `Round ${round} of ${rounds} · ${role}`
+    const sent = jatos.groupSession.get('sent' + round)
+    if (sent == null) {
+      if (investing) ask('sent', points, 'You start with ' + points + ' points.')
+      else screenBox.textContent = 'Waiting for the investor to decide…'
+      return
+    }
+
+    // If nothing was sent, there is no return decision.
+    const received = sent * multiplier
+    const returned = sent === 0 ? 0 : jatos.groupSession.get('returned' + round)
+    if (returned == null) {
+      if (investing) screenBox.textContent = `You sent ${sent}. Waiting for the trustee to decide…`
+      else ask('returned', received, `The investor sent ${sent} of ${points} points.`)
+      return
+    }
+
+    const investorPoints = points - sent + returned
+    const trusteePoints = received - returned
+    const earned = investing ? investorPoints : trusteePoints
+    total += earned
+    trials.push({round, role, sent, received, returned, investorPoints, trusteePoints, earned})
+    screenBox.innerHTML = `<h1>You earned ${earned} points</h1>
+      <p>${sent === 0 ? 'The investor sent zero, so there was nothing to return.' :
+        `The investor sent ${sent}. The trustee received ${received} and returned ${returned}.`}</p>
+      <p>Investor earnings: ${points} − ${sent} + ${returned} = <b>${investorPoints}</b><br>
+      Trustee earnings: ${received} − ${returned} = <b>${trusteePoints}</b></p>
+      <p>Your running total is <b>${total}</b>.</p>
+      <button>${round === rounds ? 'Save and finish' : 'Switch roles'}</button>`
+    screenBox.querySelector('button').onclick = () => {
+      if (round === rounds) return save()
+      round++
+      update()
+    }
+  }
+
+  function ask(key, available, explanation) {
+    const investing = key === 'sent'
+    screenBox.innerHTML = `<h1>${investing ? 'Make a transfer' : 'Choose how much to return'}</h1>
+      <div class="transfer">${explanation}
+        <strong>${investing ? 'Transfers are multiplied by ' + multiplier : 'You received ' + available + ' points'}</strong>
+      </div>
+      <form><p><label>Whole points to ${investing ? 'send' : 'return'} (0–${available})
+      <input type="number" min="0" max="${available}" step="1" required></label></p>
+      <p id="preview"></p>
+      <button>${investing ? 'Confirm transfer' : 'Confirm return'}</button></form>`
+    const input = screenBox.querySelector('input')
+    input.oninput = () => {
+      const amount = input.valueAsNumber
+      const partnerGets = investing ? amount * multiplier : amount
+      document.querySelector('#preview').textContent = input.validity.valid
+        ? `You keep ${available - amount}. Your partner receives ${partnerGets}.` : ''
+    }
+    screenBox.querySelector('form').onsubmit = event => {
+      event.preventDefault()
+      send(key, input.valueAsNumber)
+    }
+  }
+
+  async function save() {
+    stopped = true
+    screenBox.textContent = 'Saving…'
+    try {
+      await jatos.submitResultData({
+        groupId:jatos.groupResultId, memberId:jatos.groupMemberId, points, rounds, multiplier, trials, total,
+      })
+      await jatos.endStudyWithoutRedirect(true)
+      statusLine.textContent = 'Trust Game'
+      screenBox.innerHTML = `<h1>Task complete</h1>You earned ${total} points. Thank you! You can close this tab.`
+    } catch {
+      screenBox.textContent = 'Saving could not be confirmed. Please contact the researcher.'
+    }
+  }
+</script>
+</body>
+</html>

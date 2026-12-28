@@ -1,0 +1,47 @@
+{
+  "version": "3",
+  "data": {
+    "uuid": "dd71c8db-cec4-4a57-be12-b4d9176e58a8",
+    "title": "Hidden Profile",
+    "description": "# Hidden Profile\n\nCan a group identify the strongest candidate by pooling facts that no one person has?\n\n## Try it\n\nOn the study page, open the dropdown next to **Run** and choose **Run 3x1**. JATOS opens 3 participant panels in one browser tab. Click **Join group** in each panel. Keep both group limits at 3. JATOS groups people as they arrive.\n\nFor separate participants, share the same **General Multiple** link from **Study Links**.\n\nChoose a festival leader privately. Each participant sees a different reference note. Discuss the evidence, click **Ready to vote** in each panel and vote privately again. Each final vote saves one participant’s result. If someone leaves during the discussion or earlier, withdraw and restart. Messages already shared can remain visible to others. Avoid personal information.\n\n## Edit\n\nIn **Study JSON Input**, set the minimum number of messages per person from 1 to 5. The demo uses one. Try\n\n```json\n{\"messagesPerPerson\":2}\n```\n\nEdit **index.html** to change the candidates and notes. All notes are in the source, so someone inspecting the code can see them. Votes stay in each browser until result submission.\n\n## Suggested comparison\n\nCompare the fraction choosing Blake before and after discussion. Check whether groups that shared all three clues changed more votes. Sharing is voluntary, so this association alone cannot establish cause.\n\n## Results\n\nAlex has three skills, Blake one and Casey two on the shared list. Each note adds a different skill for Blake. Counting all evidence gives Blake four. Compare initialVote and finalVote to see who selected Blake before and after discussion. This is a single illustrative case with fixed candidate order.\n\nEach record includes groupId, memberId, participant number, round, note, both votes, changed, the message minimum and a copy of the group discussion. Use one transcript per groupId and round. Messages are saved verbatim.\n\nWithdrawal discards the participant’s own run. Text already shared can remain in other participants’ results. All reference notes can be read in the source code.\n\n## Reference and license\n\nInspired by Stasser & Titus (1985), Pooling of unshared information in group decision making. [Related study](https://doi.org/10.1037/0022-3514.48.6.1467)\n\nJATOS team · [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0.txt)",
+    "groupStudy": true,
+    "groupSessionWriteScope": "SHARED",
+    "linearStudy": true,
+    "allowPreview": false,
+    "dirName": "hidden-profile",
+    "comments": null,
+    "studyInput": "{\"messagesPerPerson\":1}",
+    "endRedirectUrl": null,
+    "studyEntryMsg": null,
+    "componentList": [
+      {
+        "uuid": "32668f4d-0c28-4834-98c0-c81754f1d811",
+        "title": "Hidden Profile",
+        "htmlFilePath": "index.html",
+        "reloadable": false,
+        "active": true,
+        "comments": null,
+        "componentInput": null
+      }
+    ],
+    "batchList": [
+      {
+        "uuid": "91ee1103-c941-46b5-90b0-3482556bdaaf",
+        "title": "Default",
+        "active": true,
+        "maxActiveMembers": 3,
+        "maxTotalMembers": 3,
+        "maxTotalWorkers": null,
+        "comments": null,
+        "batchInput": null,
+        "allowedWorkerTypes": [
+          "PersonalMultiple",
+          "PersonalSingle",
+          "Jatos",
+          "GeneralMultiple"
+        ]
+      }
+    ],
+    "config": {}
+  }
+}

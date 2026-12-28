@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Firefighters</title>
+  <script src="jatos.slim.min.js"></script>
+  <style>
+    * { box-sizing:border-box }
+    body { margin:0; background:#102622; color:#f3f6ff; font:17px/1.45 system-ui }
+    main { width:min(94vw,620px); margin:3vh auto 76px }
+    header, #scores { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px }
+    header { color:#ffd591; font-weight:650; margin-bottom:12px }
+    section { padding:clamp(12px,3vw,24px); background:#193832; border:1px solid #31425e; border-radius:20px }
+    h1 { font-size:1.55em; margin:0 0 10px }
+    button { font:inherit; font-weight:700; color:#0a2330; background:#ffc068; border:0; padding:12px 20px; border-radius:12px; cursor:pointer; touch-action:manipulation }
+    button:hover { background:white }
+    canvas { display:block; width:100%; margin:12px 0; background:#09101f; border-radius:10px; touch-action:manipulation; cursor:crosshair }
+    #scores { font-weight:700 }
+    #stock { color:#b8f5ed; text-align:center; font-weight:600 }
+    #notice { text-align:center; margin:10px 0; min-height:1.5em }
+    #clock { font-variant-numeric:tabular-nums; color:white }
+  </style>
+</head>
+<body>
+<main>
+  <header><span id="mode">Firefighters</span><span id="clock"></span></header>
+  <section id="screen">Connecting to JATOS…</section>
+</main>
+<script>
+  const byId = id => document.getElementById(id)
+  const screenBox = byId('screen')
+  const colors = ['#65efcc','#ff929d','#92baff','#e9a1ff']
+  // Study JSON Input overrides these defaults.
+  const defaults = {durationSeconds:60, minPlayers:1, initialFires:6, spreadSeconds:5, tankSize:3, actionSeconds:2}
+  const houses = [9,14,25,30]
+  const pumps = [16,23]
+  const events = []
+  let settings, me, host, timer, lastTick, joinedAt, board
+  let stopped = false
+
+  jatos.onLoad(() => {
+    settings = {...defaults, ...jatos.studyJsonInput}
+    const {durationSeconds,minPlayers,initialFires,spreadSeconds,tankSize,actionSeconds} = settings
+    if (![durationSeconds,minPlayers,initialFires,spreadSeconds,tankSize,actionSeconds].every(Number.isInteger) ||
+        durationSeconds < 5 || durationSeconds > 300 || minPlayers < 1 || minPlayers > 4 ||
+        initialFires < 1 || initialFires > 20 || spreadSeconds < 1 || spreadSeconds > 60 ||
+        tankSize < 1 || tankSize > 10 || actionSeconds < 1 || actionSeconds > 10) {
+      screenBox.textContent = 'Check Study JSON Input against the study description.'
+      return
+    }
+    jatos.addAbortButton({text:'Withdraw', confirmText:'Stop and discard this run?', style:'color:white;text-shadow:none;opacity:0.9;font-size:16px'})
+    screenBox.innerHTML = `<h1>Protect the four houses</h1>
+      <p>Tap a flame to put it out. Each fire costs one unit of water. Tap a blue droplet to refill your tank of ${tankSize}. Either action takes ${actionSeconds} s. A colored outline means a teammate is on the way.</p>
+      <p>Every ${spreadSeconds} s each fire can spread to one neighboring square. Houses reached by fire are lost. Cleared squares stop the spread.</p>
+      <p>Work together to save as many houses as possible. Play ends after ${durationSeconds} s, when all fires are out or when all houses are lost. Up to four players can join during play. Keep this tab visible.</p>
+      <button>Join game</button>`
+    screenBox.querySelector('button').onclick = () => {
+      screenBox.textContent = 'Joining…'
+      jatos.joinGroup({
+        onOpen:join, onMemberOpen:membership, onMemberClose:membership, onMemberLeave:membership,
+        onMessage:receive, onClose:lostConnection, onError:lostConnection,
+      }).catch(lostConnection)
+    }
+  })
+
+  function lostConnection() {
+    if (stopped) return
+    stopped = true
+    clearInterval(timer)
+    screenBox.textContent = 'Connection lost. Please withdraw and start another run.'
+  }
+
+  function join() {
+    me = String(jatos.groupMemberId)
+    screenBox.innerHTML = `<div id="scores"></div>
+      <canvas width="800" height="500" aria-label="Forest with fires, houses and two refill stations"></canvas>
+      <div id="notice"></div><div id="stock"></div>`
+    const map = screenBox.querySelector('canvas')
+    map.onclick = event => {
+      if (stopped || !board?.running || board.players[me]?.trip) return
+      const x = Math.floor(event.offsetX * 8 / map.clientWidth)
+      const y = Math.floor(event.offsetY * 5 / map.clientHeight)
+      const cell = y*8 + x
+      if (host === me) dispatch(me, cell)
+      else jatos.sendGroupMsgTo(host, {id:me, cell})
+    }
+    membership()
+  }
+
+  function forest(cell) {
+    return !houses.includes(cell) && !pumps.includes(cell) &&
+      !board.fires.includes(cell) && !board.cleared.includes(cell)
+  }
+
+  function pick(cells) {
+    return cells[Math.floor(Math.random()*cells.length)]
+  }
+
+  // Only fires present at the start of this wave spread.
+  function spread() {
+    for (const cell of [...board.fires]) {
+      const neighbors = [cell-8,cell+8,cell-1,cell+1].filter(n =>
+        n >= 0 && n < 40 && Math.abs(n%8-cell%8) <= 1 &&
+        (forest(n) || (houses.includes(n) && !board.lost.includes(n))))
+      if (!neighbors.length) continue
+      const next = pick(neighbors)
+      if (houses.includes(next)) board.lost.push(next)
+      else board.fires.push(next)
+    }
+  }
+
+  // The lowest connected member ID runs the simulation. Everyone else sends requests.
+  let waitingFor, recoveryTimeout
+  function membership() {
+    if (stopped || !me) return
+    const connected = jatos.groupChannels.map(String)
+    host = String(Math.min(...connected))
+    clearTimeout(recoveryTimeout)
+    waitingFor = null
+    if (host !== me) {
+      clearInterval(timer)
+      timer = null
+      return
+    }
+    // A replacement host may have joined just before the first board arrived.
+    // Ask everyone before starting from scratch. Silence is not an empty board.
+    if (!board && connected.length > 1) {
+      waitingFor = new Set(connected.filter(id => id !== me))
+      recoveryTimeout = setTimeout(lostConnection, 5000)
+      jatos.sendGroupMsg({requestBoard:me})
+      return
+    }
+    runBoard()
+  }
+
+  function runBoard() {
+    if (!board) {
+      board = {players:{}, fires:[], cleared:[], lost:[], elapsed:0, nextSpread:settings.spreadSeconds*1000, running:false, over:false}
+      const cells = Array.from({length:40}, (_,i) => i)
+      while (board.fires.length < settings.initialFires) board.fires.push(pick(cells.filter(forest)))
+    }
+    if (!timer) {
+      lastTick = performance.now()
+      timer = setInterval(tick, 100)
+    }
+    syncPlayers(jatos.groupChannels.map(String))
+    publish()
+  }
+
+  function syncPlayers(ids) {
+    for (const id of Object.keys(board.players)) {
+      if (!ids.includes(id)) {
+        delete board.players[id]
+      }
+    }
+    for (const id of ids) {
+      if (board.players[id]) continue
+      const slot = colors.findIndex((color,i) => !Object.values(board.players).some(p => p.slot === i))
+      board.players[id] = {slot, water:settings.tankSize, extinguished:0, refills:0}
+    }
+    if (!board.running && ids.length >= settings.minPlayers) {
+      board.running = true
+      lastTick = performance.now()
+    }
+  }
+
+  function receive(message) {
+    if (stopped) return
+    if (message.requestBoard && message.requestBoard !== me) {
+      jatos.sendGroupMsgTo(message.requestBoard, {replyFrom:me, snapshot:board || null})
+    } else if (waitingFor?.delete(message.replyFrom)) {
+      if (message.snapshot && (!board || message.snapshot.elapsed > board.elapsed)) {
+        board = message.snapshot
+      }
+      if (!waitingFor.size) {
+        clearTimeout(recoveryTimeout)
+        waitingFor = null
+        runBoard()
+      }
+    } else if (message.board && message.host === host && host !== me) {
+      board = message.board
+      display()
+    } else if (host === me && board?.players[message.id]) {
+      dispatch(message.id, message.cell)
+    }
+  }
+
+  function publish() {
+    jatos.sendGroupMsg({host:me, board})
+    display()
+  }
+
+  function dispatch(id, cell) {
+    const player = board.players[id]
+    if (!board.running || player.trip) return
+    if (pumps.includes(cell)) {
+      if (player.water === settings.tankSize) return
+    } else {
+      if (!player.water || !board.fires.includes(cell)) return
+      if (Object.values(board.players).some(p => p.trip?.cell === cell)) return
+    }
+    player.trip = {cell, start:board.elapsed}
+  }
+
+  function tick() {
+    if (stopped || host !== me) return
+    if (!board.running) return publish()
+    const now = performance.now()
+    const limit = settings.durationSeconds*1000
+    board.elapsed = Math.min(limit, board.elapsed + Math.round(now-lastTick))
+    lastTick = now
+
+    // Resolve completed actions before spreading the fire.
+    for (const p of Object.values(board.players)) {
+      if (!p.trip || board.elapsed < p.trip.start + settings.actionSeconds*1000) continue
+      const cell = p.trip.cell
+      delete p.trip
+      if (pumps.includes(cell)) {
+        p.water = settings.tankSize
+        p.refills++
+      } else {
+        p.water--
+        p.extinguished++
+        board.fires.splice(board.fires.indexOf(cell),1)
+        board.cleared.push(cell)
+      }
+    }
+    while (board.elapsed >= board.nextSpread && board.lost.length < houses.length) {
+      spread()
+      board.nextSpread += settings.spreadSeconds*1000
+    }
+    board.over = board.elapsed === limit || !board.fires.length || board.lost.length === houses.length
+    if (board.over) jatos.setGroupFixed().catch(() => console.warn('Could not close group'))
+    publish()
+  }
+
+  let previous = ''
+  function display() {
+    const p = board.players[me]
+    if (!p) return
+    const ms = board.elapsed
+    if (joinedAt === undefined) joinedAt = ms
+    const state = {members:Object.keys(board.players), fires:[...board.fires], lost:[...board.lost],
+      water:p.water, extinguished:p.extinguished, refills:p.refills, target:p.trip?.cell}
+    if (JSON.stringify(state) !== previous) {
+      events.push({ms, ...state})
+      previous = JSON.stringify(state)
+    }
+    byId('clock').textContent = Math.ceil(settings.durationSeconds-ms/1000) + ' s'
+    byId('scores').replaceChildren()
+    for (const [id,player] of Object.entries(board.players)) {
+      const label = document.createElement('span')
+      label.style.color = colors[player.slot]
+      label.textContent = (id === me ? 'You' : 'P'+(player.slot+1)) + ' · ' + player.water + '/' + settings.tankSize
+      byId('scores').append(label)
+    }
+    byId('stock').textContent = (4-board.lost.length) + ' houses safe · ' + board.fires.length + ' fires' +
+      (board.over ? '' : ' · Spread in ' + Math.ceil((board.nextSpread-ms)/1000) + ' s')
+    byId('notice').textContent = !board.running ? 'Waiting for players · '+state.members.length+'/'+settings.minPlayers :
+      p.trip ? (pumps.includes(p.trip.cell) ? 'Refilling…' : 'Fighting fire…') :
+      p.water ? 'Tap an unclaimed fire. Numbers show water left.' : 'Out of water! Tap a blue droplet to refill.'
+    draw()
+    if (board.over) finish(p)
+  }
+
+  // Draw each tile around its center in a 100 × 100 square.
+  function draw() {
+    const ctx = screenBox.querySelector('canvas').getContext('2d')
+    function shape(color, path) {
+      ctx.fillStyle = color
+      ctx.fill(new Path2D(path))
+    }
+    for (let i=0; i<40; i++) {
+      ctx.save()
+      ctx.translate(i%8*100+50, Math.floor(i/8)*100+50)
+      const burning = board.fires.includes(i)
+      ctx.fillStyle = burning ? '#8a3829' : board.lost.includes(i) ? '#413c39' :
+        pumps.includes(i) ? '#115385' : board.cleared.includes(i) ? '#826844' : '#286048'
+      ctx.fillRect(-49,-49,98,98)
+      if (burning) {
+        shape('#ff6934','M0 34 Q-40 29 -24 -15 L-15 -4 Q-4 -14 -6 -37 Q16 -24 16 -6 L25 -15 Q38 27 0 34')
+        shape('#ffe676','M0 32 Q-21 25 -4 5 L-3 14 L7 -8 Q26 27 0 32')
+      } else if (pumps.includes(i)) {
+        shape('#6edcff','M0 -36 C-7 -22 -28 0 -25 12 C-18 42 18 42 25 12 C28 0 7 -22 0 -36')
+        shape('white','M-17 4 Q-15 17 0 23 Q-21 24 -17 4')
+      } else if (board.lost.includes(i)) {
+        shape('#e8afa3','M-23 -15 L-15 -23 L23 15 L15 23 Z M-23 15 L15 -23 L23 -15 L-15 23 Z')
+      } else if (houses.includes(i)) {
+        shape('#fff2c7','M-26 -6 H26 V27 H-26 Z')
+        shape('#ffb15e','M-36 -5 L0 -35 L36 -5 Z')
+        shape('#633e30','M-8 27 V5 H8 V27 Z')
+      } else if (forest(i)) {
+        ctx.scale(i%3 ? 0.9 : 1.1,i%3 ? 0.9 : 1.1)
+        shape('#163d32','M-5 32 V12 H5 V32 Z')
+        shape('#55a765','M0 -19 L-27 21 H27 Z')
+        shape('#92ce78','M0 -33 L-21 3 H21 Z')
+      }
+      for (const p of Object.values(board.players)) {
+        if (p.trip?.cell !== i) continue
+        ctx.strokeStyle = colors[p.slot]
+        ctx.lineWidth = 6
+        ctx.strokeRect(-44,-44,88,88)
+        ctx.fillStyle = colors[p.slot]
+        ctx.fillRect(-40,34,80*(board.elapsed-p.trip.start)/(settings.actionSeconds*1000),5)
+      }
+      ctx.restore()
+    }
+  }
+
+  function finish(player) {
+    stopped = true
+    clearInterval(timer)
+    const reason = !board.fires.length ? 'Fire contained' : board.lost.length === 4 ? 'All houses lost' : 'Time up'
+    const housesSaved = 4-board.lost.length
+    byId('notice').innerHTML = reason + ' · You put out ' + player.extinguished + ' fires. <button>Save and finish</button>'
+    byId('notice').querySelector('button').onclick = async () => {
+      screenBox.textContent = 'Saving…'
+      try {
+        await jatos.submitResultData({
+          groupId:jatos.groupResultId, memberId:me, round:1, settings, joinedAt, elapsedMs:board.elapsed,
+          extinguished:player.extinguished, refills:player.refills, teamExtinguished:board.cleared.length,
+          housesSaved, firesRemaining:board.fires.length, reason, events
+        })
+        await jatos.endStudyWithoutRedirect(true)
+        screenBox.textContent = 'Task complete. Thank you! You can close this tab.'
+      } catch {
+        screenBox.textContent = 'Saving could not be confirmed. Please contact the researcher.'
+      }
+    }
+  }
+</script>
+</body>
+</html>

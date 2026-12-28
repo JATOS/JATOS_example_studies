@@ -1,0 +1,47 @@
+{
+  "version": "3",
+  "data": {
+    "uuid": "f106b5e0-4577-4fd0-8d84-daa51bc1e578",
+    "title": "Space Crew",
+    "description": "# Space Crew\n\nHow does a team combine private information and specialized controls under time pressure?\n\n## Try it\nOn the study page, open the dropdown next to **Run** and choose **Run 2x2**. JATOS opens 4 participant panels in one browser tab. Click **Join group** in each panel. Four fixed members receive different roles at random. In the Navigator panel, click **Share scan**, then steer the Pilot into the clear lane. Choose Cruise as Engineer and Shield as Operator. Try a typed message in crew chat. Stay connected until the final result and click **Save and finish** in each panel.\n\nFor separate participants, share the same **General Multiple** link from **Study Links**.\n\nThe last order received before each sector closes counts. Defaults reset to Center, Cruise and Standby. Cruise adds one energy up to five. Boost spends one for a bonus point and falls back to Cruise at zero energy. The Operator uses remaining power. Shield or Repair costs one, otherwise the ship stands by. Repair restores one hull up to three before damage. A wrong lane costs two hull and an unshielded storm costs one. Zero hull ends the mission. Each sector survived earns one point plus one for a powered boost.\n\n## Edit\nUse this short example in Study JSON Input:\n\n```json\n{\"sectors\":2,\"sectorSeconds\":12,\"startingEnergy\":3,\"stormChance\":1}\n```\n\nSet sectors (1–10), sectorSeconds (5–60) and startingEnergy (0–5) as integers. stormChance is a probability from 0 to 1. Edit assets/index.html for roles, controls and scoring.\n\n## Suggested comparison\n\nDo shorter deadlines reduce correct lane choices? Assign whole crews different sector lengths and compare the fraction of correct choices. Also report how often the scan was shared before the deadline.\n\n## Results\nJoin by groupId. Each memberId saves their role, settings, score, survived, sector outcomes and the shared historyLog of orders, messages and sector deadlines. Use one copy per crew. Event ms is relative to each sender's local start. Use log order for sequencing.\n\nChat is recorded in each result. Use synthetic messages for testing. Withdrawal or disconnection during play stops the mission. The remaining players should withdraw and join a new crew. The first member's browser runs the clock. Background tabs and latency can affect timing. Scans are hidden visually but available in browser memory. This is an original teaching demonstration.\n\nWithdrawal discards the participant’s own run. Text already shared can remain in other participants’ results.\n\n## Reference and license\n\nDesign reference: JATOS Real-Time Coordination and Collective Intelligence, adapted for specialized roles and shared communication.\n\nJATOS team · [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0.txt)",
+    "groupStudy": true,
+    "groupSessionWriteScope": "SHARED",
+    "linearStudy": true,
+    "allowPreview": false,
+    "dirName": "space-crew",
+    "comments": null,
+    "studyInput": "{\"sectors\":5,\"sectorSeconds\":20,\"startingEnergy\":3,\"stormChance\":0.5}",
+    "endRedirectUrl": null,
+    "studyEntryMsg": null,
+    "componentList": [
+      {
+        "uuid": "d0abf40a-ab69-4f5e-a527-fa93f8ca0ad9",
+        "title": "Space Crew",
+        "htmlFilePath": "index.html",
+        "reloadable": false,
+        "active": true,
+        "comments": null,
+        "componentInput": null
+      }
+    ],
+    "batchList": [
+      {
+        "uuid": "c17fbae6-14b7-475a-97a6-6a714709e356",
+        "title": "Default",
+        "active": true,
+        "maxActiveMembers": 4,
+        "maxTotalMembers": 4,
+        "maxTotalWorkers": null,
+        "comments": null,
+        "batchInput": null,
+        "allowedWorkerTypes": [
+          "GeneralMultiple",
+          "PersonalSingle",
+          "PersonalMultiple",
+          "Jatos"
+        ]
+      }
+    ],
+    "config": {}
+  }
+}

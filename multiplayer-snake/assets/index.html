@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Multiplayer Snake</title>
+  <script src="jatos.slim.min.js"></script>
+  <style>
+    * { box-sizing:border-box }
+    body { margin:0; background:#0c1323; color:#f3f6ff; font:17px/1.45 system-ui }
+    main { width:min(94vw,620px); margin:3vh auto 76px }
+    header, #scores { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px }
+    header { color:#98b3dc; font-weight:650; margin-bottom:12px }
+    section { padding:clamp(12px,3vw,24px); background:#18243b; border:1px solid #31425e; border-radius:20px }
+    h1 { font-size:1.55em; margin:0 0 10px }
+    button { font:inherit; font-weight:700; color:#0a2330; background:#69edce; border:0; padding:12px 20px; border-radius:12px; cursor:pointer; touch-action:manipulation }
+    button:hover { background:white }
+    canvas { display:block; width:100%; margin:12px 0; background:#09101f; border-radius:10px; touch-action:none }
+    #scores { font-weight:700 }
+    #controls { display:flex; gap:8px; justify-content:center }
+    #controls button { font-size:24px; padding:6px 0; flex:1; max-width:76px }
+    #notice { text-align:center; margin:10px 0; min-height:1.5em }
+    #clock { font-variant-numeric:tabular-nums; color:white }
+  </style>
+</head>
+<body>
+<main>
+  <header><span id="mode">Multiplayer Snake</span><span id="clock"></span></header>
+  <section id="screen">Connecting to JATOS…</section>
+</main>
+<script>
+  const byId = id => document.getElementById(id)
+  const screenBox = byId('screen')
+  const colors = ['#65efcc','#ff929d','#92baff','#e9a1ff']
+  const keys = ['ArrowRight','ArrowDown','ArrowLeft','ArrowUp']
+  const width = 32, height = 22
+  // Each position is a single cell number: row * width + column.
+  const offsets = [1, width, -1, -width]
+  const events = []
+  const turns = {}
+  let mode, durationSeconds, moveIntervalMs, minPlayers, target, showScoreboard
+  let me, host, timer, lastTick, joinedAt
+  let board = null
+  let stopped = false
+
+  jatos.onLoad(() => {
+    const input = jatos.studyJsonInput
+    mode = input.mode ?? 'competitive'
+    durationSeconds = input.durationSeconds ?? 60
+    moveIntervalMs = input.moveIntervalMs ?? 180
+    minPlayers = input.minPlayers ?? 1
+    target = input.target ?? 12
+    showScoreboard = input.showScoreboard ?? true
+    if (!['competitive','cooperative'].includes(mode) ||
+        ![durationSeconds,moveIntervalMs,minPlayers,target].every(Number.isInteger) ||
+        durationSeconds < 5 || durationSeconds > 300 || moveIntervalMs < 100 || moveIntervalMs > 500 ||
+        minPlayers < 1 || minPlayers > 4 || target < 1 || target > 1000 || typeof showScoreboard !== 'boolean') {
+      screenBox.textContent = 'Check Study JSON Input against the study description.'
+      return
+    }
+    jatos.addAbortButton({text:'Withdraw', confirmText:'Stop and discard this run?', style:'color:white;text-shadow:none;opacity:0.9;font-size:16px'})
+    byId('mode').textContent = 'Multiplayer Snake · ' + mode
+    screenBox.innerHTML = `<h1>${mode === 'competitive' ? 'Collect the most stars' : 'Collect ' + target + ' stars together'}</h1>
+      <p>Each gold star grows your snake and adds one point.
+      ${mode === 'competitive' ? 'The highest score wins. Ties share first place.' : 'Everyone contributes to the same score.'}</p>
+      <p>Steer with the arrow keys or the buttons. Avoid walls and all snakes.
+      After a crash you reappear with your points intact.</p>
+      <p>The round lasts ${durationSeconds} seconds. Players can join during play.
+      Late arrivals play the remaining time. Keep this tab visible.</p>
+      <button>Join game</button>`
+    screenBox.querySelector('button').onclick = () => {
+      screenBox.textContent = 'Joining…'
+      jatos.joinGroup({
+        onOpen:join, onMemberOpen:membership, onMemberClose:membership, onMemberLeave:membership,
+        onMessage:receive, onClose:lostConnection, onError:lostConnection,
+      }).catch(lostConnection)
+    }
+  })
+
+  function lostConnection() {
+    if (stopped) return
+    stopped = true
+    clearInterval(timer)
+    screenBox.textContent = 'Connection lost. Please withdraw and start another run.'
+  }
+
+  function join() {
+    me = String(jatos.groupMemberId)
+    screenBox.innerHTML = `<div id="scores"></div>
+      <canvas width="960" height="660" aria-label="Shared Snake board"></canvas>
+      <p id="notice">Connecting to the board…</p>
+      <div id="controls"></div>`
+    for (const direction of [2,3,1,0]) {
+      const button = document.createElement('button')
+      button.textContent = ['→','↓','←','↑'][direction]
+      button.setAttribute('aria-label', keys[direction].slice(5))
+      button.onclick = () => steer(direction)
+      byId('controls').append(button)
+    }
+    document.onkeydown = event => {
+      const direction = keys.indexOf(event.key)
+      if (direction < 0 || stopped) return
+      event.preventDefault()
+      if (!event.repeat) steer(direction)
+    }
+    membership()
+  }
+
+  // The lowest connected member ID runs the simulation. Everyone else sends turns.
+  let waitingFor, recoveryTimeout
+  function membership() {
+    if (stopped || !me) return
+    const connected = jatos.groupChannels.map(String)
+    host = String(Math.min(...connected))
+    clearTimeout(recoveryTimeout)
+    waitingFor = null
+    if (host !== me) {
+      clearInterval(timer)
+      timer = null
+      return
+    }
+    // A replacement host may have joined just before the first board arrived.
+    // Ask everyone before starting from scratch. Silence is not an empty board.
+    if (!board && connected.length > 1) {
+      waitingFor = new Set(connected.filter(id => id !== me))
+      recoveryTimeout = setTimeout(lostConnection, 5000)
+      jatos.sendGroupMsg({requestBoard:me})
+      return
+    }
+    runBoard()
+  }
+
+  function runBoard() {
+    if (!board) {
+      board = {players:{}, stars:[7*width+11,11*width+23,14*width+20,10*width+8], elapsed:0, team:0, running:false, over:false}
+    }
+    if (!timer) {
+      lastTick = performance.now()
+      timer = setInterval(tick, moveIntervalMs)
+    }
+    syncPlayers(jatos.groupChannels.map(String))
+    publish()
+  }
+
+  function syncPlayers(ids) {
+    for (const id of Object.keys(board.players)) {
+      if (!ids.includes(id)) {
+        delete board.players[id]
+        delete turns[id]
+      }
+    }
+    for (const id of ids) {
+      if (board.players[id]) continue
+      const slot = colors.findIndex((color,i) => !Object.values(board.players).some(p => p.slot === i))
+      board.players[id] = {slot, body:[], score:0, crashes:0, spawnAt:0}
+    }
+    if (!board.running && ids.length >= minPlayers) {
+      board.running = true
+      lastTick = performance.now()
+    }
+  }
+
+  function steer(direction) {
+    if (stopped || !board?.players[me]?.body.length) return
+    if (host === me) turns[me] = direction
+    else jatos.sendGroupMsgTo(host, {id:me, direction})
+  }
+
+  function receive(message) {
+    if (stopped) return
+    if (message.requestBoard && message.requestBoard !== me) {
+      jatos.sendGroupMsgTo(message.requestBoard, {replyFrom:me, snapshot:board || null})
+    } else if (waitingFor?.delete(message.replyFrom)) {
+      if (message.snapshot && (!board || message.snapshot.elapsed > board.elapsed)) {
+        board = message.snapshot
+      }
+      if (!waitingFor.size) {
+        clearTimeout(recoveryTimeout)
+        waitingFor = null
+        runBoard()
+      }
+    } else if (message.board && message.host === host && host !== me) {
+      board = message.board
+      display()
+    } else if (host === me && board?.players[message.id] && keys[message.direction]) {
+      turns[message.id] = message.direction
+    }
+  }
+
+  function publish() {
+    jatos.sendGroupMsg({host:me, board})
+    display()
+  }
+
+  // Find clear cells for new snakes and food.
+  function occupied() {
+    return new Set(Object.values(board.players).flatMap(p => p.body))
+  }
+
+  function spawn(player) {
+    const taken = occupied()
+    const starts = [4*width+5, 5*width+26, 17*width+26, 16*width+5]
+    const direction = player.slot
+    const step = offsets[direction]
+    for (let attempt = 0; attempt < 100; attempt++) {
+      const head = attempt === 0 ? starts[direction] :
+        (5 + Math.floor(Math.random() * (height-10))) * width + 5 + Math.floor(Math.random() * (width-10))
+      const lane = [-2,-1,0,1,2,3,4].map(n => head + n*step)
+      if (lane.some(cell => taken.has(cell) || board.stars.includes(cell))) continue
+      player.body = [head,head-step,head-2*step]
+      player.direction = direction
+      return
+    }
+  }
+
+  function tick() {
+    if (stopped || host !== me) return
+    // Repeat lobby updates so new tabs can catch up after opening their channel.
+    if (!board.running) return publish()
+    const now = performance.now()
+    board.elapsed = Math.min(durationSeconds*1000, board.elapsed + Math.round(now-lastTick))
+    lastTick = now
+    const players = Object.values(board.players)
+    for (const player of players) {
+      if (!player.body.length && player.spawnAt <= board.elapsed) spawn(player)
+    }
+    const taken = occupied()
+    const next = {}
+    // Compute all destinations before moving anyone. Head-on collisions affect both players.
+    for (const [id,p] of Object.entries(board.players)) {
+      if (!p.body.length) continue
+      const turn = turns[id]
+      delete turns[id]
+      if (turn !== undefined && Math.abs(turn-p.direction) !== 2) p.direction = turn
+      next[id] = p.body[0] + offsets[p.direction]
+    }
+    for (const [id,cell] of Object.entries(next)) {
+      const p = board.players[id]
+      const wraps = Math.abs(cell%width - p.body[0]%width) > 1
+      const headOn = Object.values(next).filter(n => n === cell).length > 1
+      if (cell < 0 || cell >= width*height || wraps || taken.has(cell) || headOn) {
+        p.crashes++
+        p.body = []
+        p.spawnAt = board.elapsed + 1200
+        continue
+      }
+      p.body.unshift(cell)
+      const star = board.stars.indexOf(cell)
+      if (star === -1) p.body.pop()
+      else {
+        board.stars.splice(star,1)
+        p.score++
+        board.team++
+      }
+    }
+    const busy = occupied()
+    const free = Array.from({length:width*height}, (_,i) => i)
+      .filter(cell => !busy.has(cell) && !board.stars.includes(cell))
+    while (board.stars.length < 5 && free.length) {
+      board.stars.push(free.splice(Math.floor(Math.random()*free.length),1)[0])
+    }
+    board.over = board.elapsed >= durationSeconds*1000 || (mode === 'cooperative' && board.team >= target)
+    if (board.over) jatos.setGroupFixed().catch(() => console.warn('Could not close the group to new players.'))
+    publish()
+  }
+
+  // Keep the event log local. Board messages contain only the current state.
+  let noticeUntil = 0, notice = ""
+  let previousIds = []
+  let previousScore = 0, previousCrashes = 0, previousDirection
+  function display() {
+    const player = board.players[me]
+    if (!player) return
+    const ids = Object.keys(board.players)
+    const ms = board.elapsed
+    if (joinedAt === undefined) joinedAt = ms
+    for (const id of ids) {
+      if (!previousIds.includes(id)) events.push({ms, type:'present', id})
+    }
+    for (const id of previousIds) {
+      if (!ids.includes(id)) events.push({ms, type:'left', id})
+    }
+    if (previousIds.length && ids.length !== previousIds.length) {
+      notice = ids.length > previousIds.length ? 'Player joined' : 'Player left'
+      noticeUntil = ms + 1600
+    }
+    previousIds = ids
+    if (player.score > previousScore) events.push({ms, type:'star', score:player.score})
+    if (player.crashes > previousCrashes) events.push({ms, type:'crash'})
+    if (player.body.length && previousDirection !== player.direction) {
+      events.push({ms, type:'heading', direction:keys[player.direction]})
+    }
+    previousDirection = player.body.length ? player.direction : undefined
+    previousScore = player.score
+    previousCrashes = player.crashes
+
+    byId('clock').textContent = Math.ceil(durationSeconds - ms/1000) + ' s'
+    byId('scores').replaceChildren()
+    for (const id of ids) {
+      if (!showScoreboard && id !== me) continue
+      const p = board.players[id]
+      const label = document.createElement('span')
+      label.style.color = colors[p.slot]
+      label.textContent = (id === me ? 'You' : 'P' + (p.slot+1)) + ' · ' + p.score
+      byId('scores').append(label)
+    }
+    const progress = mode === 'cooperative' ? 'Team ' + board.team + '/' + target : ids.length + ' playing'
+    byId('notice').textContent = !board.running ? 'Waiting for players · ' + ids.length + '/' + minPlayers :
+      progress + ' · ' + (ms < noticeUntil ? notice : player.body.length ? 'Your snake has a white ring' : 'Spawning…')
+    draw()
+    if (board.over) finish(player)
+  }
+
+  function draw() {
+    const ctx = screenBox.querySelector('canvas').getContext('2d')
+    ctx.clearRect(0,0,960,660)
+    ctx.fillStyle = '#263651'
+    for (let cell = 0; cell < width*height; cell++) {
+      ctx.fillRect(cell%width*30+14, Math.floor(cell/width)*30+14, 3, 3)
+    }
+    function center(cell) {
+      ctx.setTransform(1,0,0,1,cell%width*30+15,Math.floor(cell/width)*30+15)
+    }
+    for (const cell of board.stars) {
+      center(cell)
+      ctx.fillStyle = '#ffcb52'
+      ctx.beginPath()
+      for (let i=0; i<10; i++) {
+        const angle = i*Math.PI/5
+        const radius = i%2 ? 7 : 15
+        ctx.lineTo(Math.sin(angle)*radius, -Math.cos(angle)*radius)
+      }
+      ctx.fill()
+    }
+    for (const [id,p] of Object.entries(board.players)) {
+      p.body.forEach((cell,i) => {
+        center(cell)
+        ctx.fillStyle = colors[p.slot]
+        ctx.beginPath()
+        ctx.roundRect(-13,-13,26,26, i ? 6 : 11)
+        ctx.fill()
+        if (i) return
+        if (id === me) {
+          ctx.strokeStyle = 'white'
+          ctx.lineWidth = 4
+          ctx.stroke()
+        }
+        ctx.rotate(p.direction*Math.PI/2)
+        ctx.fillStyle = '#09101f'
+        ctx.fillRect(3,-8,5,5)
+        ctx.fillRect(3,3,5,5)
+      })
+    }
+    ctx.resetTransform()
+  }
+
+  function finish(player) {
+    stopped = true
+    clearInterval(timer)
+    const leaders = Object.values(board.players).filter(p =>
+      p.score === Math.max(...Object.values(board.players).map(other => other.score)))
+    const won = mode === 'cooperative' ? board.team >= target : leaders.includes(player)
+    const result = mode === 'cooperative' ? (won ? 'Team target reached!' : 'Time up · Target missed') :
+      (won ? (leaders.length > 1 ? 'Shared first place' : 'You won!') : 'Time up')
+    byId('notice').textContent = result + ' · Team stars: ' + board.team + ' · Your crashes: ' + player.crashes
+    byId('controls').innerHTML = '<button style="max-width:none;font-size:18px">Save and finish</button>'
+    byId('controls').querySelector('button').onclick = async () => {
+      screenBox.textContent = 'Saving…'
+      try {
+        await jatos.submitResultData({
+          groupId:jatos.groupResultId, memberId:me, round:1, mode, durationSeconds, moveIntervalMs,
+          minPlayers, target, showScoreboard, joinedAt, elapsedMs:board.elapsed, score:player.score,
+          crashes:player.crashes, teamScore:board.team, won, events,
+        })
+        await jatos.endStudyWithoutRedirect(true)
+        screenBox.textContent = 'Task complete. Thank you! You can close this tab.'
+      } catch {
+        screenBox.textContent = 'Saving could not be confirmed. Please contact the researcher.'
+      }
+    }
+  }
+</script>
+</body>
+</html>

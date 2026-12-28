@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Real-Time Coordination and Collective Intelligence</title>
+  <script src="jatos.slim.min.js"></script>
+  <style>
+    body { margin:0; background:#edf3f2; color:#183546; font:17px/1.5 system-ui; }
+    main { max-width:540px; margin:auto; padding:24px 16px 70px; }
+    header { color:#14695d; font-weight:650; margin-bottom:10px; }
+    section { padding:clamp(16px,4vw,28px); background:white; border-radius:20px; box-shadow:0 10px 40px #19394712; }
+    h1 { font-size:1.55em; margin:0 0 8px; }
+    p { margin:10px 0; }
+    button { font:inherit; font-weight:650; padding:12px 20px; border:0; border-radius:10px; color:white; background:#10675d; cursor:pointer; touch-action:manipulation; }
+    button:hover { background:#08463f; }
+    #move { width:100%; font-size:1.25em; }
+    #maze { display:grid; overflow:hidden; border-radius:12px; background:#263e55; margin:16px 0; }
+    .cell { aspect-ratio:1; display:grid; place-items:center; }
+    .path { background:#e9f1f5; }
+    .trail::after { content:''; width:19%; height:19%; background:#93afbc; border-radius:50%; }
+    .goal::after { content:''; width:64%; height:64%; background:#119584; transform:rotate(45deg); }
+    .token::after { content:''; width:70%; height:70%; border-radius:50%; background:#ffad32; box-shadow:0 0 0 2px #8f4e09; transform:none; }
+    #activity { min-height:1.5em; color:#38596a; }
+  </style>
+</head>
+<body>
+<main>
+  <header id="status">Team maze · Four players</header>
+  <section id="screen">Connecting to JATOS…</section>
+</main>
+<script>
+  // # is a wall, S is the start and G is the goal.
+  const maze = [
+    '###########',
+    '#S...#...G#',
+    '###.##.##.#',
+    '#...##.##.#',
+    '#.####.####',
+    '#......#..#',
+    '###.##.#.##',
+    '#...#.....#',
+    '###########',
+  ]
+  const directions = [
+    {name:'Right', arrow:'→', dx:1, dy:0},
+    {name:'Down',  arrow:'↓', dx:0, dy:1},
+    {name:'Left',  arrow:'←', dx:-1, dy:0},
+    {name:'Up',    arrow:'↑', dx:0, dy:-1},
+  ]
+  const screenBox = document.querySelector('#screen')
+  const statusLine = document.querySelector('#status')
+  const moves = []
+  let y = maze.findIndex(row => row.includes('S'))
+  let x = maze[y].indexOf('S')
+  let seat, direction, started, maxMoves, showTrail
+  let stopped = false
+
+  jatos.onLoad(() => {
+    maxMoves = jatos.studyJsonInput.maxMoves ?? 80
+    showTrail = jatos.studyJsonInput.showTrail ?? true
+    if (!Number.isInteger(maxMoves) || maxMoves < 20 || maxMoves > 300 || typeof showTrail !== 'boolean') {
+      screenBox.textContent = 'Use 20–300 whole attempts and true or false for showTrail.'
+      return
+    }
+    // Concurrent moves append to one list. JATOS orders them for the whole group.
+    jatos.groupSessionVersioning = false
+    jatos.addAbortButton({text:'Withdraw', confirmText:'Stop and discard this run?'})
+    screenBox.innerHTML = `<h1>Four players, one maze</h1>
+      <p>Guide the orange circle to the green diamond. Each player controls one direction.</p>
+      <p>Click your button or press your arrow key once per step. Move whenever your direction is needed. There are no turns.</p>
+      <p>Your team has ${maxMoves} attempts. Hitting a wall uses an attempt.
+      Stay in this tab until the game ends.</p><button>Join group</button>`
+    screenBox.querySelector('button').onclick = () => {
+      screenBox.textContent = 'Joining…'
+      jatos.joinGroup({
+        onOpen:update, onMemberOpen:update, onGroupSession:update,
+        onMemberLeave:disconnected, onMemberClose:disconnected,
+        onError:disconnected, onClose:disconnected,
+      }).catch(disconnected)
+    }
+  })
+
+  function disconnected() {
+    if (stopped) return
+    stopped = true
+    screenBox.textContent = 'The group lost a connection. Please withdraw and start again with a new group.'
+  }
+
+  function update() {
+    if (stopped) return
+    if (seat === undefined) {
+      screenBox.textContent = `Waiting for players · ${jatos.groupChannels.length} of 4 connected`
+      if (jatos.groupChannels.length !== 4) return
+      const members = jatos.groupChannels.map(Number).sort((a,b) => a - b)
+      seat = members.indexOf(Number(jatos.groupMemberId))
+      direction = directions[seat]
+      if (seat === 0) jatos.groupSession.set('steps', []).catch(disconnected)
+    }
+    const steps = jatos.groupSession.get('steps')
+    if (!steps) return
+    if (started === undefined) start()
+    // Apply each step once, including moves that hit a wall.
+    while (!stopped && moves.length < steps.length) applyStep(steps[moves.length])
+  }
+
+  function start() {
+    started = performance.now()
+    screenBox.innerHTML = `<h1>Reach the green diamond</h1>
+      <div id="maze"></div>
+      <p id="activity" aria-live="polite">Move when the team needs your direction.</p>
+      <button id="move">${direction.arrow} Move ${direction.name}</button>`
+    const board = document.querySelector('#maze')
+    board.style.gridTemplateColumns = `repeat(${maze[0].length}, 1fr)`
+    for (const tile of maze.join('')) {
+      const cell = document.createElement('div')
+      cell.className = tile === '#' ? 'cell' : 'cell path'
+      if (tile === 'G') cell.classList.add('goal')
+      board.append(cell)
+    }
+    draw()
+    document.querySelector('#move').onclick = move
+    document.onkeydown = event => {
+      if (event.key === 'Arrow' + direction.name) {
+        event.preventDefault()
+        if (!event.repeat) move()
+      }
+    }
+  }
+
+  function move() {
+    if (!stopped) jatos.groupSession.add('/steps/-', seat).catch(disconnected)
+  }
+
+  function draw() {
+    statusLine.textContent = `Player ${seat + 1} · ${direction.name} · ${maxMoves - moves.length} attempts left`
+    const previous = document.querySelector('.token')
+    if (previous) {
+      previous.classList.remove('token')
+      if (showTrail) previous.classList.add('trail')
+    }
+    document.querySelector('#maze').children[y * maze[0].length + x].classList.add('token')
+  }
+
+  function applyStep(player) {
+    const step = directions[player]
+    const blocked = maze[y + step.dy][x + step.dx] === '#'
+    if (!blocked) {
+      x += step.dx
+      y += step.dy
+    }
+    const elapsedMs = Math.round(performance.now() - started)
+    moves.push({player:player + 1, direction:step.name, blocked, x, y, elapsedMs})
+    draw()
+    document.querySelector('#activity').textContent =
+      `Player ${player + 1} · ${step.arrow} ${step.name}${blocked ? ' · Blocked by a wall' : ''}`
+
+    const solved = maze[y][x] === 'G'
+    if (!solved && moves.length < maxMoves) return
+    stopped = true
+    document.onkeydown = null
+    screenBox.querySelector('h1').textContent = solved ? 'You reached the goal!' : 'No attempts left'
+    document.querySelector('#activity').textContent =
+      `${moves.length} attempts · ${moves.filter(move => move.blocked).length} blocked · ${(elapsedMs / 1000).toFixed(1)} seconds`
+    const button = document.querySelector('#move')
+    button.textContent = 'Save and finish'
+    button.onclick = () => save(solved, elapsedMs)
+  }
+
+  async function save(solved, elapsedMs) {
+    screenBox.textContent = 'Saving…'
+    try {
+      await jatos.submitResultData({
+        groupId:jatos.groupResultId, memberId:jatos.groupMemberId, participant:seat + 1,
+        direction:direction.name, round:1, maxMoves, showTrail, solved, elapsedMs, moves,
+      })
+      await jatos.endStudyWithoutRedirect(true)
+      statusLine.textContent = 'Team maze'
+      screenBox.textContent = 'Task complete. Thank you! You can close this tab.'
+    } catch {
+      screenBox.textContent = 'Saving could not be confirmed. Please contact the researcher.'
+    }
+  }
+</script>
+</body>
+</html>

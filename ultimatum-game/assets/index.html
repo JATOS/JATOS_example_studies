@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ultimatum Game</title>
+  <script src="jatos.slim.min.js"></script>
+  <style>
+    body { background:#f3f2ed; color:#192f3a; font:18px/1.5 system-ui; margin:0; }
+    main { max-width:600px; margin:8vh auto; padding:16px 16px 64px; }
+    header { color:#17685e; font-weight:650; margin-bottom:12px; }
+    section { padding:clamp(18px,4vw,36px); border-radius:20px; background:white; box-shadow:0 10px 40px #19394712; }
+    h1 { font-size:1.55em; line-height:1.25; margin:0 0 16px; }
+    input, button { padding:12px 18px; border-radius:10px; font:inherit; }
+    input { width:5em; border:1px solid #71898b; margin:8px 0; display:block; }
+    button { font-weight:600; cursor:pointer; color:white; background:#12675e; border:0; }
+    button:hover { filter:brightness(.85); }
+    #reject { background:#873e34; margin-left:8px; }
+    .split { display:flex; justify-content:space-between; margin-top:20px; }
+    strong { display:block; font-size:2em; }
+    .split div:last-child { text-align:right; }
+    .bar { background:#efad52; height:18px; border-radius:6px; overflow:hidden; margin:8px 0 24px; }
+    .bar div { background:#235774; height:100%; }
+  </style>
+</head>
+<body>
+<main>
+  <header id="status">Ultimatum Game</header>
+  <section id="screen" aria-live="polite">Connecting to JATOS…</section>
+</main>
+<script>
+  const screenBox = document.querySelector('#screen')
+  const statusLine = document.querySelector('#status')
+  const trials = []
+  let points, rounds, firstProposer
+  let round = 1
+  let total = 0
+  let stopped = false
+
+  // Change these defaults or use Study JSON Input in JATOS.
+  jatos.onLoad(() => {
+    points = jatos.studyJsonInput.points ?? 10
+    rounds = jatos.studyJsonInput.rounds ?? 4
+    if (!Number.isInteger(points) || points < 1 || points > 1000 ||
+        !Number.isInteger(rounds) || rounds < 1 || rounds > 50) {
+      screenBox.textContent = 'Use whole numbers for points (1–1000) and rounds (1–50).'
+      return
+    }
+    jatos.addAbortButton({text:'Withdraw', confirmText:'Stop and discard this run?'})
+    screenBox.innerHTML = `<h1>How will you split ${points} points?</h1>
+      <p>The proposer decides how many points to offer the responder.
+      The responder accepts or rejects the split.</p>
+      <p><b>Accept</b> and each person earns their share.<br>
+      <b>Reject</b> and both earn zero for that round.</p>
+      <p>${rounds === 1 ? 'You play once.' : 'You play ' + rounds + ' rounds with the same partner and switch roles after each round.'}
+      Points have no cash value.</p><button>Join a partner</button>`
+    screenBox.querySelector('button').onclick = () => {
+      screenBox.textContent = 'Waiting for a partner to join…'
+      jatos.joinGroup({
+        onOpen: update, onMemberOpen: update, onGroupSession: update,
+        onMemberLeave: disconnected, onMemberClose: disconnected,
+        onError: disconnected, onClose: disconnected,
+      }).catch(disconnected)
+    }
+  })
+
+  function disconnected() {
+    if (stopped || trials.length === rounds) return
+    stopped = true
+    screenBox.textContent = 'The pair lost connection. Please withdraw and start again with a partner.'
+  }
+
+  // Each round has two shared values. Only one person writes each one.
+  function send(key, value) {
+    screenBox.textContent = 'Sending…'
+    jatos.groupSession.set(key + round, value).catch(disconnected)
+  }
+
+  function update() {
+    // Keep feedback visible until this participant advances.
+    if (stopped || trials.length === round) return
+    if (firstProposer === undefined) {
+      if (jatos.groupChannels.length !== 2) return
+      firstProposer = Number(jatos.groupMemberId) === Math.min(...jatos.groupChannels)
+    }
+    const proposing = firstProposer === (round % 2 === 1)
+    const role = proposing ? 'Proposer' : 'Responder'
+    statusLine.textContent = `Round ${round} of ${rounds} · ${role}`
+    const offer = jatos.groupSession.get('offer' + round)
+    const accepted = jatos.groupSession.get('accepted' + round)
+
+    // Zero is a valid offer and false is a valid decision.
+    if (accepted != null) {
+      const proposerPoints = accepted ? points - offer : 0
+      const responderPoints = accepted ? offer : 0
+      const earned = proposing ? proposerPoints : responderPoints
+      total += earned
+      trials.push({round, role, offer, accepted, proposerPoints, responderPoints, earned})
+      screenBox.innerHTML = `<h1>Offer ${accepted ? 'accepted' : 'rejected'}</h1>
+        <p>The proposer offered ${offer} of ${points} points.</p>
+        <p>You earned <b>${earned}</b>. Your partner earned <b>${proposing ? responderPoints : proposerPoints}</b>.</p>
+        <p>Your total so far is <b>${total}</b>.</p>
+        <button>${round === rounds ? 'Save and finish' : 'Switch roles'}</button>`
+      screenBox.querySelector('button').onclick = () => {
+        if (round === rounds) return save()
+        round++
+        update()
+      }
+    } else if (offer == null && proposing) {
+      propose()
+    } else if (offer != null && !proposing) {
+      respond(offer)
+    } else {
+      screenBox.textContent = proposing ? 'Waiting for a decision…' : 'Waiting for an offer…'
+    }
+  }
+
+  function split(yours) {
+    return `<div class="split">
+      <div>You<strong>${yours}</strong></div>
+      <div>Your partner<strong>${points - yours}</strong></div>
+      </div><div class="bar"><div style="width:${100 * yours / points}%"></div></div>`
+  }
+
+  function propose() {
+    screenBox.innerHTML = `<h1>Make an offer</h1>
+      <form><label>Points to give your partner (0–${points})
+      <input type="number" min="0" max="${points}" step="1" required></label>
+      <div id="preview"></div><p>If your partner rejects, you both earn zero.</p>
+      <button>Send offer</button></form>`
+    const input = screenBox.querySelector('input')
+    input.oninput = () => {
+      document.querySelector('#preview').innerHTML = input.validity.valid ? split(points - input.valueAsNumber) : ''
+    }
+    screenBox.querySelector('form').onsubmit = event => {
+      event.preventDefault()
+      send('offer', input.valueAsNumber)
+    }
+  }
+
+  function respond(offer) {
+    screenBox.innerHTML = `<h1>Your partner’s offer</h1>
+      <p>If you accept, the ${points} points are split like this.</p>${split(offer)}
+      <p>If you reject, you both earn zero.</p>
+      <button id="accept">Accept</button><button id="reject">Reject</button>`
+    document.querySelector('#accept').onclick = () => send('accepted', true)
+    document.querySelector('#reject').onclick = () => send('accepted', false)
+  }
+
+  async function save() {
+    stopped = true
+    screenBox.textContent = 'Saving…'
+    try {
+      await jatos.submitResultData({
+        groupId:jatos.groupResultId, memberId:jatos.groupMemberId, points, rounds, trials, total,
+      })
+      await jatos.endStudyWithoutRedirect(true)
+      statusLine.textContent = 'Ultimatum Game'
+      screenBox.innerHTML = `<h1>Task complete</h1>You earned ${total} points. Thank you! You can close this tab.`
+    } catch {
+      screenBox.textContent = 'Saving could not be confirmed. Please contact the researcher.'
+    }
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,47 @@
+{
+  "version": "3",
+  "data": {
+    "uuid": "dd18ba5d-5a9b-4119-af97-f907fd54ec60",
+    "title": "Referential Communication",
+    "description": "# Referential Communication\n\nHow do pairs learn to describe unfamiliar shapes to one another?\n\n## Try it\n\nOn the study page, open the dropdown next to **Run** and choose **Run 2x1**. JATOS opens 2 participant panels in one browser tab. Click **Join a partner** in each panel. Keep both group limits at 2. JATOS pairs participants as they arrive.\n\nFor separate participants, share the same **General Multiple** link from **Study Links**.\n\nThe director sends one written clue. The matcher selects one of six shapes. Compare the target and choice, advance in both panels and switch roles halfway through. Click **Save and finish** in each panel. If either person disconnects before the last choice, withdraw and start fresh.\n\n## Edit\n\nSet **Study JSON Input** to choose 1–20 rounds per role. For a two-round demo use\n\n```json\n{\"roundsPerRole\":1}\n```\n\nEdit **index.html** to change the shapes, prompts or scoring. Targets are sampled with replacement. Choices have a fixed order. The example uses shared group data, so someone inspecting the browser can see the target.\n\n## Suggested comparison\n\nDo pairs get better at referring to the shapes? Compare accuracy and clue length early and late within each director’s turn. Use several rounds per role.\n\n## Results\n\nEach participant saves the pair’s trials. Join by groupId and round, and count each pair only once. Each trial includes role, clue text, target and choice (zero-based indices into shapes), and correctness. The total counts exact matches. Clues are stored verbatim. Use synthetic clues for testing.\n\nWithdrawal discards the participant’s own run. Text already shared can remain in other participants’ results. The target is hidden on screen but accessible in the shared session.\n\n## Reference and license\n\nInspired by Clark & Wilkes-Gibbs (1986), Referring as a collaborative process. This simplified one-clue task omits dialogue. [Related study](https://doi.org/10.1016/0010-0277(86)90010-7)\n\nJATOS team · [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0.txt)",
+    "groupStudy": true,
+    "groupSessionWriteScope": "SHARED",
+    "linearStudy": true,
+    "allowPreview": false,
+    "dirName": "referential-communication",
+    "comments": null,
+    "studyInput": "{\"roundsPerRole\":2}",
+    "endRedirectUrl": null,
+    "studyEntryMsg": null,
+    "componentList": [
+      {
+        "uuid": "e86e2695-4f6d-4922-94e7-c46130276ec3",
+        "title": "Referential Communication",
+        "htmlFilePath": "index.html",
+        "reloadable": false,
+        "active": true,
+        "comments": null,
+        "componentInput": null
+      }
+    ],
+    "batchList": [
+      {
+        "uuid": "2e267fd8-b416-4c75-aae4-8e0f2dfd361b",
+        "title": "Default",
+        "active": true,
+        "maxActiveMembers": 2,
+        "maxTotalMembers": 2,
+        "maxTotalWorkers": null,
+        "comments": null,
+        "batchInput": null,
+        "allowedWorkerTypes": [
+          "PersonalMultiple",
+          "PersonalSingle",
+          "Jatos",
+          "GeneralMultiple"
+        ]
+      }
+    ],
+    "config": {}
+  }
+}

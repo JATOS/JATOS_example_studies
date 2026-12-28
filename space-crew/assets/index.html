@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Space Crew</title>
+  <script src="jatos.slim.min.js"></script>
+  <style>
+    * { box-sizing:border-box }
+    body { margin:0; background:#10162c; color:#f3f6ff; font:16px/1.45 system-ui }
+    main { width:min(94vw,690px); margin:2vh auto 76px }
+    header, #scores { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px }
+    header { color:#ffd591; font-weight:650; margin-bottom:12px }
+    section { padding:clamp(12px,3vw,24px); background:#1c2847; border:1px solid #31425e; border-radius:20px }
+    h1 { font-size:1.55em; margin:0 0 10px }
+    button { font:inherit; font-weight:700; color:#0a2330; background:#ffc068; border:0; padding:12px 20px; border-radius:12px; cursor:pointer; touch-action:manipulation }
+    button:hover { background:white }
+    canvas { width:100%; display:block; border-radius:12px; margin:10px 0 }
+    #scores, #tip { color:#91eddc; font-weight:600 }
+    #report, #plan { font-size:14px; color:#c2d4f7; margin:6px 0 }
+    #controls, form { display:flex; gap:7px; margin-top:10px; flex-wrap:wrap }
+    button { padding:9px 14px }
+    button[aria-pressed=true] { background:#91eddc; outline:2px solid white }
+    input { min-width:0; flex:1; font:inherit; border:0; padding:9px; border-radius:8px }
+    #chat { background:#10162c; border-radius:10px; padding:8px 12px; height:108px; overflow:auto; overflow-wrap:anywhere }
+    h2 { font-size:1em; margin:14px 0 6px }
+    strong { color:#ffd591 }
+  </style>
+</head>
+<body>
+<main>
+  <header><span id="title">Space Crew</span><span id="clock"></span></header>
+  <section id="screen">Connecting to JATOS…</section>
+</main>
+<script>
+  const defaults = {sectors:5, sectorSeconds:20, startingEnergy:3, stormChance:0.5}
+  const roles = ['Pilot','Engineer','Navigator','Operator']
+  const actions = {
+    Pilot:['Left','Center','Right'],
+    Engineer:['Cruise','Boost'],
+    Operator:['Standby','Shield','Repair']
+  }
+  const tips = {
+    Pilot:'Steer into the clear lane. Ask the Navigator which one.',
+    Engineer:'Cruise adds 1 energy. Boost spends 1 for an extra point. Leave power for the Operator.',
+    Operator:'Shield blocks a storm. Repair restores 1 hull before damage. Each costs 1 energy. Standby is free.'
+  }
+  const byId = id => document.getElementById(id)
+  const screenBox = byId('screen')
+  const historyLog = []
+  const outcomes = []
+  let settings, seat, role, mission, timer, started, deadline
+  let sector = 1, hull = 3, score = 0, energy
+  let orders = {}
+  let stopped = false
+
+  jatos.onLoad(() => {
+    settings = {...defaults,...jatos.studyJsonInput}
+    const {sectors,sectorSeconds,startingEnergy,stormChance} = settings
+    if (![sectors,sectorSeconds,startingEnergy].every(Number.isInteger) ||
+        sectors < 1 || sectors > 10 || sectorSeconds < 5 || sectorSeconds > 60 ||
+        startingEnergy < 0 || startingEnergy > 5 || !Number.isFinite(stormChance) ||
+        stormChance < 0 || stormChance > 1) {
+      screenBox.textContent = 'Check Study JSON Input against the study description.'
+      return
+    }
+    energy = startingEnergy
+    jatos.groupSessionVersioning = false
+    jatos.addAbortButton({text:'Withdraw',confirmText:'Stop and discard this run?',style:'color:white;text-shadow:none;opacity:0.9;font-size:16px'})
+    screenBox.innerHTML = `<h1>Four specialists, one ship</h1>
+      <p>Survive ${sectors} sectors and earn as many points as possible. Each lasts ${sectorSeconds} seconds. You will get one role at random.</p>
+      <p><strong>Navigator</strong> · Share the clear lane and storm forecast in chat.<br>
+      <strong>Pilot</strong> · Choose the clear lane to avoid losing 2 hull.<br>
+      <strong>Engineer</strong> · Cruise to charge or boost for extra points.<br>
+      <strong>Operator</strong> · Shield against a storm or repair the hull.</p>
+      <p>Each surviving sector earns 1 point plus 1 for a powered boost. An unshielded storm costs 1 hull. At zero hull the mission ends.</p>
+      <p>Revise choices until the countdown ends. Keep this tab visible. If someone leaves, the mission stops. Crew chat is recorded. Withdrawing cannot recall messages already shared. Do not share personal details.</p>
+      <button>Join group</button>`
+    screenBox.querySelector('button').onclick = () => {
+      screenBox.textContent = 'Joining…'
+      jatos.joinGroup({
+        onOpen:update, onMemberOpen:update, onGroupSession:update,
+        onMemberLeave:disconnected, onMemberClose:disconnected,
+        onError:disconnected, onClose:disconnected
+      }).catch(disconnected)
+    }
+  })
+
+  function disconnected() {
+    if (stopped) return
+    stopped = true
+    clearInterval(timer)
+    screenBox.textContent = 'Crew connection lost. Please withdraw and start again with a new crew.'
+  }
+
+  // The first member sets up one mission and sends the sector deadlines.
+  function update() {
+    if (stopped) return
+    if (seat === undefined) {
+      const ids = jatos.groupChannels.map(Number).sort((a,b) => a-b)
+      screenBox.textContent = 'Waiting for crew · '+ids.length+' of 4 connected'
+      if (ids.length !== 4) return
+      seat = ids.indexOf(Number(jatos.groupMemberId))
+      if (seat === 0) {
+        const pool = [...roles]
+        const crew = ids.map(() => pool.splice(Math.floor(Math.random()*pool.length),1)[0])
+        const scans = Array.from({length:settings.sectors}, () => ({
+          lane:actions.Pilot[Math.floor(Math.random()*3)],
+          storm:Math.random() < settings.stormChance
+        }))
+        jatos.groupSession.set('mission',{crew,scans,log:[]}).catch(disconnected)
+      }
+    }
+    mission = jatos.groupSession.get('mission')
+    if (!mission) return
+    if (!role) start()
+    // JATOS orders all four players' messages, choices and deadline events.
+    while (!stopped && historyLog.length < mission.log.length) {
+      const event = mission.log[historyLog.length]
+      historyLog.push(event)
+      if (event.type === 'chat') showMessage(event)
+      else if (event.sector === sector) {
+        if (event.type === 'order') orders[event.role] = event.value
+        if (event.type === 'resolve') resolveSector()
+      }
+    }
+    if (!stopped) render()
+  }
+
+  function send(type,value) {
+    if (stopped) return
+    const event = {sector,role,type,value,ms:Math.round(performance.now()-started)}
+    jatos.groupSession.add('/mission/log/-',event).catch(disconnected)
+  }
+
+  function start() {
+    role = mission.crew[seat]
+    started = performance.now()
+    deadline = started + settings.sectorSeconds*1000
+    byId('title').textContent = 'Space Crew · '+role
+    screenBox.innerHTML = `<div id="scores"></div>
+      <canvas width="840" height="184" aria-label="Ship and three flight lanes"></canvas>
+      <div id="report">New sector · Choose before time runs out.</div>
+      <div id="tip"></div><div id="controls"></div><div id="plan"></div>
+      <h2>Crew chat · recorded</h2>
+      <div id="chat" role="log"></div>
+      <form><input aria-label="Message" maxlength="120" placeholder="Message the crew…" autocomplete="off" required><button>Send</button></form>`
+    for (const action of actions[role] || ['Share scan']) {
+      const button = document.createElement('button')
+      button.textContent = action
+      button.onclick = () => role === 'Navigator' ? send('chat',forecast()) : send('order',action)
+      byId('controls').append(button)
+    }
+    screenBox.querySelector('form').onsubmit = event => {
+      event.preventDefault()
+      const input = screenBox.querySelector('input')
+      if (input.value.trim()) send('chat',input.value.trim())
+      input.value = ''
+    }
+    timer = setInterval(countdown,100)
+    countdown()
+  }
+
+  function countdown() {
+    if (deadline === Infinity) return
+    const left = Math.max(0,Math.ceil((deadline-performance.now())/1000))
+    byId('clock').textContent = 'Sector '+sector+'/'+settings.sectors+' · '+left+' s'
+    if (left === 0 && seat === 0) {
+      deadline = Infinity
+      send('resolve',sector)
+    }
+  }
+
+  function forecast() {
+    const scan = mission.scans[sector-1]
+    return 'Clear lane: '+scan.lane+' · '+(scan.storm ? 'Storm incoming' : 'No storm')
+  }
+
+  function showMessage(event) {
+    const line = document.createElement('div')
+    const name = document.createElement('strong')
+    name.textContent = event.sector+' · '+event.role+'  '
+    line.append(name,event.value)
+    const chat = byId('chat')
+    chat.append(line)
+    chat.scrollTop = chat.scrollHeight
+  }
+
+  function render() {
+    byId('scores').textContent = 'Hull '+hull+'/3   ·   Energy '+energy+'/5   ·   Points '+score
+    byId('tip').textContent = role === 'Navigator' ? 'Private scan · '+forecast() : tips[role]
+    byId('plan').textContent = 'Flight plan · '+(orders.Pilot || 'Center')+' / '+
+      (orders.Engineer || 'Cruise')+' / '+(orders.Operator || 'Standby')+' · Engine uses power first.'
+    for (const button of byId('controls').children) {
+      button.setAttribute('aria-pressed',String(orders[role] === button.textContent))
+    }
+    const ctx = screenBox.querySelector('canvas').getContext('2d')
+    ctx.fillStyle = '#0a1229'
+    ctx.fillRect(0,0,840,184)
+    for (let i=1;i<=130;i++) {
+      ctx.fillStyle = i%3 ? '#526789' : '#aec7ef'
+      ctx.fillRect(i*137%839,i*i*37%181,2,2)
+    }
+    actions.Pilot.forEach((lane,i) => {
+      const y = 33+59*i
+      const selected = (orders.Pilot || 'Center') === lane
+      ctx.fillStyle = selected ? '#82eedc' : '#869cc4'
+      ctx.font = 'bold 22px system-ui'
+      ctx.fillText(lane,18,y+7)
+      for (let x=120;x<800;x+=28) ctx.fillRect(x,y,13,2)
+      if (selected) {
+        ctx.save()
+        ctx.translate(245,y)
+        ctx.fillStyle = '#ffae56'
+        ctx.fill(new Path2D('M-28 -8 L-76 0 L-28 8 Z'))
+        ctx.fillStyle = '#e0edff'
+        ctx.fill(new Path2D('M-36 -23 L42 0 L-36 23 L-26 0 Z'))
+        ctx.fillStyle = '#21889d'
+        ctx.fill(new Path2D('M-4 -6 L20 0 L-4 6 Z'))
+        ctx.restore()
+      }
+      const clear = mission.scans[sector-1].lane === lane
+      ctx.fillStyle = role !== 'Navigator' ? '#9aafd5' : clear ? '#80edd8' : '#ff9878'
+      ctx.fillText(role !== 'Navigator' ? '?' : clear ? '✓' : '×',799,y+7)
+    })
+  }
+
+  // Resolve the shared energy budget, then apply both hazards.
+  function resolveSector() {
+    const scan = mission.scans[sector-1]
+    const lane = orders.Pilot || 'Center'
+    const boost = orders.Engineer === 'Boost' && energy > 0
+    energy = boost ? energy-1 : Math.min(5,energy+1)
+    const defense = energy && orders.Operator ? orders.Operator : 'Standby'
+    if (defense !== 'Standby') energy--
+    if (defense === 'Repair') hull = Math.min(3,hull+1)
+    const damage = (lane === scan.lane ? 0 : 2) + (scan.storm && defense !== 'Shield' ? 1 : 0)
+    hull = Math.max(0,hull-damage)
+    if (hull > 0) score += boost ? 2 : 1
+    outcomes.push({sector,scan,lane,boost,defense,damage,hull,energy,score})
+    byId('report').textContent = 'Sector '+sector+' · '+forecast()+' · Damage '+damage+' · '+defense
+    if (!hull || sector === settings.sectors) return finish()
+    sector++
+    orders = {}
+    deadline = performance.now()+settings.sectorSeconds*1000
+    countdown()
+  }
+
+  function finish() {
+    stopped = true
+    clearInterval(timer)
+    render()
+    byId('clock').textContent = hull ? 'Mission complete' : 'Ship lost'
+    byId('tip').textContent = 'Crew score: '+score+' of '+2*settings.sectors
+    byId('plan').remove()
+    screenBox.querySelector('form').remove()
+    byId('controls').innerHTML = '<button>Save and finish</button>'
+    byId('controls').firstChild.onclick = async () => {
+      screenBox.textContent = 'Saving…'
+      try {
+        await jatos.submitResultData({
+          groupId:jatos.groupResultId, memberId:jatos.groupMemberId, role, settings,
+          score, survived:hull>0, outcomes, historyLog
+        })
+        await jatos.endStudyWithoutRedirect(true)
+        screenBox.textContent = 'Task complete. Thank you! You can close this tab.'
+      } catch {
+        screenBox.textContent = 'Saving could not be confirmed. Please contact the researcher.'
+      }
+    }
+  }
+</script>
+</body>
+</html>

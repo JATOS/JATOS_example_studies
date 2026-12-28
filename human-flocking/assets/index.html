@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Human Flocking</title>
+  <script src="jatos.slim.min.js"></script>
+  <style>
+    * { box-sizing:border-box }
+    body { margin:0; background:#10162c; color:#f3f6ff; font:17px/1.45 system-ui }
+    main { width:min(94vw,620px); margin:3vh auto 76px }
+    header, #scores { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px }
+    header { color:#ffd591; font-weight:650; margin-bottom:12px }
+    section { padding:clamp(12px,3vw,24px); background:#1c2847; border:1px solid #31425e; border-radius:20px }
+    h1 { font-size:1.55em; margin:0 0 10px }
+    button { font:inherit; font-weight:700; color:#0a2330; background:#ffc068; border:0; padding:12px 20px; border-radius:12px; cursor:pointer; touch-action:manipulation }
+    button:hover { background:white }
+    canvas { display:block; width:100%; margin:12px 0; background:#09101f; border-radius:10px; touch-action:manipulation; cursor:crosshair }
+    #scores { font-weight:700 }
+    #role { color:#b8f5ed; text-align:center; font-weight:600 }
+    #notice { text-align:center; margin:10px 0; min-height:1.5em }
+    #clock { font-variant-numeric:tabular-nums; color:white }
+  </style>
+</head>
+<body>
+<main>
+  <header><span id="mode">Human Flocking</span><span id="clock"></span></header>
+  <section id="screen">Connecting to JATOS…</section>
+</main>
+<script>
+  const byId = id => document.getElementById(id)
+  const screenBox = byId('screen')
+  const colors = ['#65efcc','#ff929d','#92baff','#e9a1ff']
+  // Study JSON Input overrides these defaults.
+  const defaults = {durationSeconds:60, minPlayers:2, informedPlayers:1, speed:150, radius:85}
+  const samples = []
+  const moves = []
+  const trails = {}
+  let settings, me, host, timer, lastTick, joinedAt, board
+  let stopped = false
+
+  jatos.onLoad(() => {
+    settings = {...defaults, ...jatos.studyJsonInput}
+    const {durationSeconds,minPlayers,informedPlayers,speed,radius} = settings
+    if (![durationSeconds,minPlayers,informedPlayers,speed,radius].every(Number.isInteger) ||
+        durationSeconds < 5 || durationSeconds > 300 || minPlayers < 1 || minPlayers > 4 ||
+        informedPlayers < 1 || informedPlayers > 4 || speed < 50 || speed > 400 ||
+        radius < 40 || radius > 110) {
+      screenBox.textContent = 'Check Study JSON Input against the study description.'
+      return
+    }
+    jatos.addAbortButton({text:'Withdraw', confirmText:'Stop and discard this run?', style:'color:white;text-shadow:none;opacity:0.9;font-size:16px'})
+    screenBox.innerHTML = `<h1>Fly together</h1>
+      <p>Click or tap anywhere to fly there. Your bird has a white ring. Tap again to change direction. Your bird stops when it arrives.</p>
+      <p>Only selected players see a gold target. If you see it, lead the flock there. Otherwise, watch the birds and follow their movement. Use movement alone to communicate.</p>
+      <p>Keep everyone inside the target for one second to score a point and reveal the next destination. Play starts with ${minPlayers} of up to four players. You have ${durationSeconds} seconds. Keep this tab visible.</p>
+      <button>Join game</button>`
+    screenBox.querySelector('button').onclick = () => {
+      screenBox.textContent = 'Joining…'
+      jatos.joinGroup({
+        onOpen:join, onMemberOpen:membership, onMemberClose:membership, onMemberLeave:membership,
+        onMessage:receive, onClose:lostConnection, onError:lostConnection,
+      }).catch(lostConnection)
+    }
+  })
+
+  function lostConnection() {
+    if (stopped) return
+    stopped = true
+    clearInterval(timer)
+    screenBox.textContent = 'Connection lost. Please withdraw and start another run.'
+  }
+
+  function join() {
+    me = String(jatos.groupMemberId)
+    screenBox.innerHTML = `<div id="scores"></div>
+      <canvas width="800" height="500" aria-label="Flock flight area"></canvas>
+      <div id="role"></div><div id="notice"></div>`
+    const sky = screenBox.querySelector('canvas')
+    sky.onclick = event => {
+      if (stopped || !board?.running) return
+      const x = Math.round(event.offsetX * 800 / sky.clientWidth)
+      const y = Math.round(event.offsetY * 500 / sky.clientHeight)
+      moves.push({ms:board.elapsed, x, y})
+      if (host === me) steer(me,x,y)
+      else jatos.sendGroupMsgTo(host, {id:me,x,y})
+    }
+    membership()
+  }
+
+  function steer(id,x,y) {
+    if (Number.isFinite(x) && Number.isFinite(y)) {
+      board.players[id].toX = Math.max(22,Math.min(778,x))
+      board.players[id].toY = Math.max(22,Math.min(478,y))
+    }
+  }
+
+  // Alternate sides so the flock must move for each new point.
+  function target(right) {
+    return {x:(right ? 580 : 110) + Math.floor(Math.random()*111), y:110 + Math.floor(Math.random()*281)}
+  }
+
+  // The lowest connected member ID moves all birds on a single clock.
+  let waitingFor, recoveryTimeout
+  function membership() {
+    if (stopped || !me) return
+    const connected = jatos.groupChannels.map(String)
+    host = String(Math.min(...connected))
+    clearTimeout(recoveryTimeout)
+    waitingFor = null
+    if (host !== me) {
+      clearInterval(timer)
+      timer = null
+      return
+    }
+    // A replacement host may have joined just before the first board arrived.
+    // Ask everyone before starting from scratch. Silence is not an empty board.
+    if (!board && connected.length > 1) {
+      waitingFor = new Set(connected.filter(id => id !== me))
+      recoveryTimeout = setTimeout(lostConnection, 5000)
+      jatos.sendGroupMsg({requestBoard:me})
+      return
+    }
+    runBoard()
+  }
+
+  function runBoard() {
+    if (!board) {
+      board = {players:{}, elapsed:0, score:0, since:null, running:false, over:false, goal:target(Math.random()<0.5)}
+    }
+    if (!timer) {
+      lastTick = performance.now()
+      timer = setInterval(tick, 100)
+    }
+    syncPlayers(jatos.groupChannels.map(String))
+    publish()
+  }
+
+  function syncPlayers(ids) {
+    for (const id of Object.keys(board.players)) {
+      if (!ids.includes(id)) {
+        delete board.players[id]
+        board.since = null
+      }
+    }
+    for (const id of ids) {
+      if (board.players[id]) continue
+      const slot = colors.findIndex((color,i) => !Object.values(board.players).some(p => p.slot === i))
+      const x = 340 + (slot%2)*120
+      const y = 205 + Math.floor(slot/2)*90
+      board.players[id] = {slot,x,y,toX:x,toY:y,angle:0,informed:false}
+      board.since = null
+    }
+    if (!board.running && ids.length >= settings.minPlayers) {
+      board.running = true
+      lastTick = performance.now()
+    }
+    if (board.running) assignGuides()
+  }
+
+  function receive(message) {
+    if (stopped) return
+    if (message.requestBoard && message.requestBoard !== me) {
+      jatos.sendGroupMsgTo(message.requestBoard, {replyFrom:me, snapshot:board || null})
+    } else if (waitingFor?.delete(message.replyFrom)) {
+      if (message.snapshot && (!board || message.snapshot.elapsed > board.elapsed)) {
+        board = message.snapshot
+      }
+      if (!waitingFor.size) {
+        clearTimeout(recoveryTimeout)
+        waitingFor = null
+        runBoard()
+      }
+    } else if (message.board && message.host === host && host !== me) {
+      board = message.board
+      display()
+    } else if (host === me && board?.players[message.id]) {
+      steer(message.id,message.x,message.y)
+    }
+  }
+
+  function publish() {
+    jatos.sendGroupMsg({host:me, board})
+    display()
+  }
+
+  // Preserve existing guides and fill vacancies at random.
+  function assignGuides() {
+    const players = Object.values(board.players)
+    const candidates = players.filter(p => !p.informed)
+    let count = players.length - candidates.length
+    while (count < settings.informedPlayers && candidates.length) {
+      const index = Math.floor(Math.random()*candidates.length)
+      candidates.splice(index,1)[0].informed = true
+      count++
+    }
+  }
+
+  function tick() {
+    if (stopped || host !== me) return
+    if (!board.running) return publish()
+    const now = performance.now()
+    const limit = settings.durationSeconds*1000
+    const dt = Math.min(limit-board.elapsed, Math.round(now-lastTick))
+    lastTick = now
+    board.elapsed += dt
+    const players = Object.values(board.players)
+    for (const p of players) {
+      const dx = p.toX-p.x, dy = p.toY-p.y
+      const distance = Math.hypot(dx,dy)
+      if (!distance) continue
+      p.angle = Math.atan2(dy,dx)
+      const fraction = Math.min(1,settings.speed*dt/1000/distance)
+      p.x += dx*fraction
+      p.y += dy*fraction
+    }
+
+    const together = players.length >= settings.minPlayers && players.every(p =>
+      Math.hypot(p.x-board.goal.x,p.y-board.goal.y) <= settings.radius)
+    if (!together) board.since = null
+    else if (board.since === null) board.since = board.elapsed
+    else if (board.elapsed-board.since >= 1000) {
+      board.score++
+      board.since = null
+      board.goal = target(board.goal.x < 400)
+    }
+    board.over = board.elapsed === limit
+    if (board.over) jatos.setGroupFixed().catch(() => console.warn('Could not close group'))
+    publish()
+  }
+
+  function display() {
+    const bird = board.players[me]
+    if (!bird) return
+    const ms = board.elapsed
+    const ids = Object.keys(board.players)
+    if (joinedAt === undefined) joinedAt = ms
+    // Save observed positions at half-second intervals and on changes of role or membership.
+    const last = samples.at(-1)
+    if (!last || ms-last.ms >= 500 || last.score !== board.score || last.informed !== bird.informed ||
+        last.members !== ids.join(',') || board.over) {
+      const positions = {}
+      for (const id of ids) {
+        const p = board.players[id]
+        positions[id] = [Math.round(p.x),Math.round(p.y)]
+      }
+      samples.push({ms, members:ids.join(','), positions, informed:bird.informed,
+        goal:board.goal, score:board.score, holding:board.since !== null})
+    }
+    byId('clock').textContent = Math.ceil(settings.durationSeconds-ms/1000) + ' s'
+    byId('scores').textContent = ids.length + ' in flight · Team points: ' + board.score
+    byId('role').textContent = !board.running ? 'Waiting for players…' :
+      bird.informed ? 'Guide the flock to the gold circle.' : 'Follow the flock. Your target is hidden.'
+    byId('notice').textContent = ids.length < settings.minPlayers ? 'Need '+settings.minPlayers+' players to score.' :
+      board.since !== null ? 'Together! Hold your position…' : 'Tap to fly · Your bird has a white ring'
+    draw()
+    if (board.over) finish()
+  }
+
+  function draw() {
+    const ctx = screenBox.querySelector('canvas').getContext('2d')
+    const sky = ctx.createLinearGradient(0,0,180,500)
+    sky.addColorStop(0,'#101937')
+    sky.addColorStop(1,'#265575')
+    ctx.fillStyle = sky
+    ctx.fillRect(0,0,800,500)
+    function circle(x,y,r) {
+      ctx.beginPath()
+      ctx.arc(x,y,r,0,Math.PI*2)
+    }
+    ctx.fillStyle = '#ffffff52'
+    for (let i=1;i<=110;i++) {
+      circle(i*217%800,i*i*73%499,1+i%3*0.4)
+      ctx.fill()
+    }
+    const mine = board.players[me]
+    if (mine.informed) {
+      const {x,y} = board.goal
+      circle(x,y,settings.radius)
+      ctx.fillStyle = '#ffc24a27'
+      ctx.fill()
+      ctx.strokeStyle = '#ffd36e'
+      ctx.lineWidth = 4
+      ctx.stroke()
+      circle(x,y,7)
+      ctx.fillStyle = '#ffd36e'
+      ctx.fill()
+    }
+    if (mine.x !== mine.toX || mine.y !== mine.toY) {
+      circle(mine.toX,mine.toY,9)
+      ctx.lineWidth = 2
+      ctx.strokeStyle = 'white'
+      ctx.stroke()
+    }
+    // Draw your own bird last so it stays visible when birds overlap.
+    const others = Object.keys(board.players).filter(id => id !== me)
+    for (const id of [...others,me]) {
+      const p = board.players[id]
+      const trail = trails[id] ??= []
+      trail.push([p.x,p.y])
+      if (trail.length > 10) trail.shift()
+      ctx.fillStyle = colors[p.slot]
+      trail.forEach(([x,y],i) => {
+        circle(x,y,1+i/2)
+        ctx.globalAlpha = i/14
+        ctx.fill()
+      })
+      ctx.globalAlpha = 1
+      ctx.save()
+      ctx.translate(p.x,p.y)
+      if (id === me) {
+        circle(0,0,23)
+        ctx.strokeStyle = 'white'
+        ctx.lineWidth = 3
+        ctx.stroke()
+      }
+      ctx.rotate(p.angle)
+      ctx.fill(new Path2D('M19 0 L-14 -14 L-7 0 L-14 14 Z'))
+      ctx.restore()
+    }
+  }
+
+  function finish() {
+    stopped = true
+    clearInterval(timer)
+    byId('role').textContent = 'Time up · The flock reached '+board.score+' targets.'
+    byId('notice').innerHTML = '<button>Save and finish</button>'
+    byId('notice').querySelector('button').onclick = async () => {
+      screenBox.textContent = 'Saving…'
+      try {
+        await jatos.submitResultData({
+          groupId:jatos.groupResultId, memberId:me, round:1, settings, joinedAt, elapsedMs:board.elapsed,
+          teamScore:board.score, moves, samples
+        })
+        await jatos.endStudyWithoutRedirect(true)
+        screenBox.textContent = 'Task complete. Thank you! You can close this tab.'
+      } catch {
+        screenBox.textContent = 'Saving could not be confirmed. Please contact the researcher.'
+      }
+    }
+  }
+</script>
+</body>
+</html>

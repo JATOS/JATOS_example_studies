@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Misinformation and Social Networks</title>
+  <script src="jatos.slim.min.js"></script>
+  <style>
+    body { background:#f3f2ed; color:#192f3a; font:18px/1.5 system-ui; margin:0; }
+    main { max-width:600px; margin:2vh auto; padding:16px 16px 64px; }
+    header { color:#17685e; font-weight:650; margin-bottom:12px; }
+    section { padding:clamp(18px,4vw,36px); border-radius:20px; background:white; box-shadow:0 10px 40px #19394712; }
+    h1 { font-size:1.55em; line-height:1.25; margin:0 0 16px; }
+    button { padding:12px 18px; border-radius:10px; font:inherit; }
+
+    button { font-weight:600; cursor:pointer; color:white; background:#12675e; border:0; }
+    button:hover { filter:brightness(.85); }
+    article { padding:16px; border:1px solid #cbd9dc; border-radius:12px; margin:14px 0; }
+    h2 { font-size:1.13em; line-height:1.3; margin:8px 0; }
+    small { color:#42606c; }
+    label { display:inline-block; padding:6px 12px; border-radius:8px; background:#edf2f6; cursor:pointer; }
+    label:has(:checked) { background:#12675e; color:white; }
+    input { accent-color:#12675e; }
+    .check { font-size:.94em; background:#fff1cf; padding:10px; border-radius:8px; }
+    .true { background:#def2ec; }
+  </style>
+</head>
+<body>
+<main>
+  <header id="status">Misinformation and Social Networks</header>
+  <section id="screen" aria-live="polite">Connecting to JATOS…</section>
+</main>
+<script>
+  const screenBox = document.querySelector('#screen')
+  const statusLine = document.querySelector('#status')
+  // Each pair of posts starts with one reader. All events are fictional.
+  const posts = [
+    {headline:'Bellwater library adds Sunday hours', accurate:true, source:'The library calendar lists Sunday openings from 1 to 5.'},
+    {headline:'Harbor ferry now free every weekend', accurate:false, source:'The ferry operator waived fares only on opening day.'},
+    {headline:'Lantern parade moves to Friday', accurate:false, source:'The parade is still on Saturday. Friday is the rehearsal.'},
+    {headline:'Market square gets a covered bike rack', accurate:true, source:'The town installed a shelter for 24 bikes in the square.'},
+    {headline:'Old mill to become a public art studio', accurate:true, source:'The council approved the studio conversion on Monday.'},
+    {headline:'Bellwater museum gives away its fossil collection', accurate:false, source:'The museum is handing out replica fossils. The originals stay on display.'},
+    {headline:'All summer concerts cancelled at the pier', accurate:false, source:'Only the first concert was cancelled. The rest are scheduled.'},
+    {headline:'Community garden opens a seed exchange', accurate:true, source:'The garden opened a seed swap shelf at the main gate.'},
+  ]
+  const trials = []
+  let network, showCounts, factChecks, members, participant, contacts
+  let round = 1
+  let stopped = false
+  let submitted = false
+  let complete = false
+
+  jatos.onLoad(() => {
+    const settings = jatos.studyJsonInput
+    network = settings.network ?? 'ring'
+    showCounts = settings.showCounts ?? true
+    factChecks = settings.factChecks ?? false
+    if (!['ring', 'all'].includes(network) ||
+        typeof showCounts !== 'boolean' || typeof factChecks !== 'boolean') {
+      screenBox.textContent = 'Check network, showCounts and factChecks in Study JSON Input.'
+      return
+    }
+    // Each player writes one separate key per round.
+    jatos.groupSessionVersioning = false
+    jatos.addAbortButton({text:'Withdraw', confirmText:'Stop and discard this run?'})
+    screenBox.innerHTML = `<h1>What would you share?</h1>
+      <p>Welcome to Bellwater, a fictional town. Some posts are accurate and others are false.</p>
+      <p>Four readers start with different posts. Choose Share or Skip for each.
+      Sharing sends a post to ${network === 'ring' ? 'your two neighbors' : 'the other three readers'} inside this game.
+      Each reader sees a post only once.</p>
+      <p>After everyone decides, new posts appear together. You’ll see the facts at the end.</p>
+      <p>The final review shows how many readers shared each post you saw.</p>
+      <button>Join group</button>`
+    screenBox.querySelector('button').onclick = () => {
+      screenBox.textContent = 'Joining…'
+      jatos.joinGroup({
+        onOpen: update, onMemberOpen: update, onGroupSession: update,
+        onMemberLeave: disconnected, onMemberClose: disconnected,
+        onError: disconnected, onClose: disconnected,
+      }).catch(disconnected)
+    }
+  })
+
+  function disconnected() {
+    if (stopped || complete) return
+    stopped = true
+    screenBox.textContent = 'The group lost a connection. Please withdraw and start again with a new group.'
+  }
+
+  function update() {
+    if (stopped || complete) return
+    if (!members) {
+      screenBox.textContent = `Waiting for the group · ${jatos.groupChannels.length} of 4 connected`
+      if (jatos.groupChannels.length !== 4) return
+      members = jatos.groupChannels.map(Number).sort((a, b) => a - b)
+      participant = members.indexOf(Number(jatos.groupMemberId)) + 1
+      // Seats 1–4 form a ring. In the full network everyone is connected.
+      contacts = network === 'ring'
+        ? [(participant + 2) % 4 + 1, participant % 4 + 1]
+        : [1, 2, 3, 4].filter(number => number !== participant)
+      displayFeed([2 * participant - 2, 2 * participant - 1], [])
+      return
+    }
+
+    const decisions = members.map(id => jatos.groupSession.get(round + '-' + id))
+    if (!submitted) return
+    const count = decisions.filter(Boolean).length
+    if (count < 4) {
+      screenBox.textContent = `Waiting for the group · ${count} of 4 feeds submitted.`
+      return
+    }
+
+    // Only previously unseen shares can travel another step.
+    const seen = new Set(trials.map(trial => trial.postId))
+    const next = posts.map((post, id) => id).filter(id =>
+      !seen.has(id) && contacts.some(number => decisions[number - 1].includes(id)))
+    const lastRound = network === 'ring' ? 3 : 2
+    if (round === lastRound || decisions.every(list => list.length === 0)) {
+      debrief()
+    } else {
+      round++
+      submitted = false
+      displayFeed(next, decisions)
+    }
+  }
+
+  function check(post) {
+    return `<p class="check ${post.accurate ? 'true' : ''}"><b>${post.accurate ? 'True' : 'False'}.</b> ${post.source}</p>`
+  }
+
+  function displayFeed(ids, decisions) {
+    statusLine.textContent = `Bellwater · Reader ${participant} · Round ${round}`
+    screenBox.innerHTML = `<h1>Local news</h1>
+      <small>Fictional town · Connected to readers ${contacts.join(', ')}</small>
+      <form><button>Submit feed</button></form>`
+    const form = screenBox.querySelector('form')
+    const feed = []
+    for (const id of ids) {
+      const post = posts[id]
+      const senders = contacts.filter(number => decisions[number - 1]?.includes(id))
+      const label = round === 1 ? 'Town bulletin' : showCounts
+        ? `Shared by ${senders.length} of your contacts` : 'Shared by your network'
+      form.querySelector('button').insertAdjacentHTML('beforebegin', `
+        <article><small>${label}</small><h2>${post.headline}</h2>
+          ${factChecks ? check(post) : ''}
+          <label><input type="radio" name="post${id}" value="share" required> Share</label>
+          <label><input type="radio" name="post${id}" value="skip"> Skip</label>
+        </article>`)
+      feed.push({round, postId:id, headline:post.headline, accurate:post.accurate, senders})
+    }
+    if (!ids.length) {
+      form.querySelector('button').insertAdjacentHTML('beforebegin', '<p>No new posts for you this round.</p>')
+      form.querySelector('button').textContent = 'Continue'
+    }
+    form.onsubmit = event => {
+      event.preventDefault()
+      const shared = []
+      for (const item of feed) {
+        item.shared = form.elements['post' + item.postId].value === 'share'
+        if (item.shared) shared.push(item.postId)
+        trials.push(item)
+      }
+      submitted = true
+      screenBox.textContent = 'Sending…'
+      jatos.groupSession.set(round + '-' + jatos.groupMemberId, shared).catch(disconnected)
+    }
+  }
+
+  function debrief() {
+    complete = true
+    statusLine.textContent = 'Bellwater · Fictional news'
+    // Count each reader once per post across all rounds.
+    const totals = posts.map(() => 0)
+    for (let step = 1; step <= round; step++) {
+      for (const id of members) {
+        for (const postId of jatos.groupSession.get(step + '-' + id)) totals[postId]++
+      }
+    }
+    const shared = trials.filter(item => item.shared)
+    const falseShares = shared.filter(item => !item.accurate).length
+    screenBox.innerHTML = `<h1>Check the facts</h1>
+      <p>You shared ${shared.length} of ${trials.length} posts. False posts shared: ${falseShares}.</p>
+      ${trials.map(item => `<h2>${item.headline}</h2><small>Shared by ${totals[item.postId]} of 4 readers</small>${check(posts[item.postId])}`).join('')}
+      <button>Save and finish</button>`
+    screenBox.querySelector('button').onclick = save
+  }
+
+  async function save() {
+    stopped = true
+    screenBox.textContent = 'Saving…'
+    try {
+      await jatos.submitResultData({
+        groupId:jatos.groupResultId, memberId:jatos.groupMemberId, participant, network, contacts, showCounts, factChecks, rounds:round, trials,
+      })
+      await jatos.endStudyWithoutRedirect(true)
+      statusLine.textContent = 'Misinformation and Social Networks'
+      screenBox.innerHTML = `<h1>Task complete</h1>Thank you! You can close this tab.`
+    } catch {
+      screenBox.textContent = 'Saving could not be confirmed. Please contact the researcher.'
+    }
+  }
+</script>
+</body>
+</html>

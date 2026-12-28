@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Public Goods Game</title>
+  <script src="jatos.slim.min.js"></script>
+  <style>
+    body { background:#f3f2ed; color:#192f3a; font:18px/1.5 system-ui; margin:0; }
+    main { max-width:600px; margin:8vh auto; padding:16px 16px 64px; }
+    header { color:#17685e; font-weight:650; margin-bottom:12px; }
+    section { padding:clamp(18px,4vw,36px); border-radius:20px; background:white; box-shadow:0 10px 40px #19394712; }
+    h1 { font-size:1.55em; line-height:1.25; margin:0 0 16px; }
+    input, button { padding:12px 18px; border-radius:10px; font:inherit; }
+    input { width:5em; border:1px solid #71898b; margin:8px 0; display:block; }
+    button { font-weight:600; cursor:pointer; color:white; background:#12675e; border:0; }
+    button:hover { filter:brightness(.85); }
+    .pool { background:#e4f3ef; border-radius:12px; padding:16px; }
+    .pool b { display:block; font-size:1.55em; }
+    .bar { background:#d0dfdf; height:12px; border-radius:6px; overflow:hidden; margin:10px 0; }
+    .bar div { height:100%; background:#13766a; }
+    small { display:block; color:#385867; }
+  </style>
+</head>
+<body>
+<main>
+  <header id="status">Public Goods Game</header>
+  <section id="screen" aria-live="polite">Connecting to JATOS…</section>
+</main>
+<script>
+  const screenBox = document.querySelector('#screen')
+  const statusLine = document.querySelector('#status')
+  const trials = []
+  let points, rounds, multiplier
+  let members, participant
+  let round = 1
+  let total = 0
+  let stopped = false
+  let sending = false
+
+  // Study JSON Input can override these defaults.
+  jatos.onLoad(() => {
+    points = jatos.studyJsonInput.points ?? 10
+    rounds = jatos.studyJsonInput.rounds ?? 3
+    multiplier = jatos.studyJsonInput.multiplier ?? 2
+    if (!Number.isInteger(points) || points < 1 || points > 1000 ||
+        !Number.isInteger(rounds) || rounds < 1 || rounds > 50 ||
+        ![1.5, 2, 2.5, 3].includes(multiplier)) {
+      screenBox.textContent = 'Check Study JSON Input. Use 1–1000 whole points, 1–50 rounds and a multiplier of 1.5, 2, 2.5 or 3.'
+      return
+    }
+    // Each participant writes a separate key, so simultaneous contributions are safe.
+    jatos.groupSessionVersioning = false
+    jatos.addAbortButton({text:'Withdraw', confirmText:'Stop and discard this run?'})
+    screenBox.innerHTML = `<h1>How much will you contribute?</h1>
+      <p>You play in a group of four for ${rounds === 1 ? 'one round' : rounds + ' rounds'}.
+      Each round you receive ${points} new points. Keep any amount and contribute the rest to a shared pool.</p>
+      <p>We multiply the pool by <b>${multiplier}</b> and divide it equally among all four people,
+      even those who contributed zero. You earn what you kept plus your share.</p>
+      <p>The group sees the total after everyone decides. Points have no cash value.</p>
+      <button>Join group</button>`
+    screenBox.querySelector('button').onclick = () => {
+      screenBox.textContent = 'Joining…'
+      jatos.joinGroup({
+        onOpen: update, onMemberOpen: update, onGroupSession: update,
+        onMemberLeave: disconnected, onMemberClose: disconnected,
+        onError: disconnected, onClose: disconnected,
+      }).catch(disconnected)
+    }
+  })
+
+  function disconnected() {
+    if (stopped || trials.length === rounds) return
+    stopped = true
+    screenBox.textContent = 'The group lost a connection. Please withdraw and start again with a new group.'
+  }
+
+  function update() {
+    // Let each player read the feedback before advancing.
+    if (stopped || trials.length === round) return
+    if (!members) {
+      screenBox.textContent = `Waiting for the group · ${jatos.groupChannels.length} of 4 connected`
+      if (jatos.groupChannels.length !== 4) return
+      members = jatos.groupChannels.map(Number).sort((a, b) => a - b)
+      participant = members.indexOf(Number(jatos.groupMemberId)) + 1
+    }
+    statusLine.textContent = `Public Goods Game · Round ${round} of ${rounds}`
+    const contributions = members.map(id => jatos.groupSession.get(round + '-' + id))
+    const mine = contributions[participant - 1]
+    if (mine == null) {
+      // A partner's submission must leave a partly typed decision intact.
+      if (!sending && !screenBox.querySelector('form')) ask()
+      return
+    }
+    sending = false
+    const count = contributions.filter(value => value != null).length
+    if (count < 4) {
+      screenBox.textContent = `You contributed ${mine}. Waiting for the group · ${count} of 4 decisions received.`
+      return
+    }
+    feedback(mine, contributions.reduce((sum, value) => sum + value, 0))
+  }
+
+  function ask() {
+    screenBox.innerHTML = `<h1>Divide your ${points} points</h1>
+      <form><label>Points to contribute (whole numbers from 0 to ${points})
+        <input type="number" min="0" max="${points}" step="1" required></label>
+        <p id="preview"></p>
+        <p>Everyone receives one quarter of the pool after it is multiplied by ${multiplier}.</p>
+        <button>Confirm contribution</button>
+      </form>`
+    const input = screenBox.querySelector('input')
+    input.oninput = () => {
+      document.querySelector('#preview').textContent = input.validity.valid
+        ? `You keep ${points - input.valueAsNumber} points plus your share.` : ''
+    }
+    screenBox.querySelector('form').onsubmit = event => {
+      event.preventDefault()
+      const amount = input.valueAsNumber
+      sending = true
+      screenBox.textContent = 'Sending…'
+      jatos.groupSession.set(round + '-' + jatos.groupMemberId, amount).catch(disconnected)
+    }
+  }
+
+  function feedback(contribution, pool) {
+    const kept = points - contribution
+    const share = pool * multiplier / 4
+    const earned = kept + share
+    total += earned
+    trials.push({round, contribution, kept, pool, share, earned})
+    screenBox.innerHTML = `<h1>You earned ${earned} points</h1>
+      <div class="pool">Group contributions
+        <b>${pool} of ${4 * points} points</b>
+        <div class="bar"><div style="width:${100 * pool / (4 * points)}%"></div></div>
+        <small>${pool} × ${multiplier} ÷ 4 = ${share} points each</small>
+      </div>
+      <p>You contributed ${contribution} and kept ${kept}. Your share added ${share} points.</p>
+      <p>Your running total is <b>${total}</b>.</p>
+      <button>${round === rounds ? 'Save and finish' : 'Next round'}</button>`
+    screenBox.querySelector('button').onclick = () => {
+      if (round === rounds) return save()
+      round++
+      update()
+    }
+  }
+  async function save() {
+    stopped = true
+    screenBox.textContent = 'Saving…'
+    try {
+      await jatos.submitResultData({
+        groupId:jatos.groupResultId, memberId:jatos.groupMemberId, participant, points, rounds, multiplier, trials, total,
+      })
+      await jatos.endStudyWithoutRedirect(true)
+      statusLine.textContent = 'Public Goods Game'
+      screenBox.innerHTML = `<h1>Task complete</h1>You earned ${total} points. Thank you! You can close this tab.`
+    } catch {
+      screenBox.textContent = 'Saving could not be confirmed. Please contact the researcher.'
+    }
+  }
+</script>
+</body>
+</html>

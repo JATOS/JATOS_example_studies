@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Resource Harvesting</title>
+  <script src="jatos.slim.min.js"></script>
+  <style>
+    * { box-sizing:border-box }
+    body { margin:0; background:#09242c; color:#f3f6ff; font:17px/1.45 system-ui }
+    main { width:min(94vw,620px); margin:3vh auto 76px }
+    header, #scores { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px }
+    header { color:#94dace; font-weight:650; margin-bottom:12px }
+    section { padding:clamp(12px,3vw,24px); background:#103843; border:1px solid #31425e; border-radius:20px }
+    h1 { font-size:1.55em; margin:0 0 10px }
+    button { font:inherit; font-weight:700; color:#0a2330; background:#69edce; border:0; padding:12px 20px; border-radius:12px; cursor:pointer; touch-action:manipulation }
+    button:hover { background:white }
+    canvas { display:block; width:100%; margin:12px 0; background:#09101f; border-radius:10px; touch-action:manipulation; cursor:crosshair }
+    #scores { font-weight:700 }
+    #stock { color:#b8f5ed; text-align:center; font-weight:600 }
+    #notice { text-align:center; margin:10px 0; min-height:1.5em }
+    #clock { font-variant-numeric:tabular-nums; color:white }
+  </style>
+</head>
+<body>
+<main>
+  <header><span id="mode">Resource Harvesting</span><span id="clock"></span></header>
+  <section id="screen">Connecting to JATOS…</section>
+</main>
+<script>
+  const byId = id => document.getElementById(id)
+  const screenBox = byId('screen')
+  const colors = ['#65efcc','#ff929d','#92baff','#e9a1ff']
+  // Study JSON Input overrides these defaults.
+  const defaults = {durationSeconds:60, minPlayers:1, initialFish:24, growthRate:0.25, catchSeconds:2}
+  const capacity = 40
+  const events = []
+  let settings, me, host, timer, lastTick, joinedAt, board
+  let stopped = false
+
+  jatos.onLoad(() => {
+    settings = {...defaults, ...jatos.studyJsonInput}
+    const {durationSeconds, minPlayers, initialFish, growthRate, catchSeconds} = settings
+    if (![durationSeconds,minPlayers,initialFish,catchSeconds].every(Number.isInteger) ||
+        durationSeconds < 5 || durationSeconds > 300 || minPlayers < 1 || minPlayers > 4 ||
+        initialFish < 1 || initialFish > capacity || catchSeconds < 1 || catchSeconds > 10 ||
+        !Number.isFinite(growthRate) || growthRate < 0 || growthRate > 1) {
+      screenBox.textContent = 'Check Study JSON Input against the study description.'
+      return
+    }
+    jatos.addAbortButton({text:'Withdraw', confirmText:'Stop and discard this run?', style:'color:white;text-shadow:none;opacity:0.9;font-size:16px'})
+    screenBox.innerHTML = `<h1>How much will you catch?</h1>
+      <p>Click or tap a fish to send your boat. Each catch earns you one point and takes ${catchSeconds} s. If two boats race for a fish, only the first can catch it.</p>
+      <p>Everyone shares one lake. ${growthRate ? 'Every 4 seconds the stock grows by ' + Math.round(growthRate*100) + '%, rounded up, to a maximum of 40. Leave fish to breed or the lake will run dry.' : 'Fish do not reproduce in this round.'}</p>
+      <p>The round ends after ${durationSeconds} seconds or when no fish remain. Up to four players can join during play. Keep this tab visible.</p>
+      <button>Join game</button>`
+    screenBox.querySelector('button').onclick = () => {
+      screenBox.textContent = 'Joining…'
+      jatos.joinGroup({
+        onOpen:join, onMemberOpen:membership, onMemberClose:membership, onMemberLeave:membership,
+        onMessage:receive, onClose:lostConnection, onError:lostConnection,
+      }).catch(lostConnection)
+    }
+  })
+
+  function lostConnection() {
+    if (stopped) return
+    stopped = true
+    clearInterval(timer)
+    screenBox.textContent = 'Connection lost. Please withdraw and start another run.'
+  }
+
+  function join() {
+    me = String(jatos.groupMemberId)
+    screenBox.innerHTML = `<div id="scores"></div>
+      <canvas width="800" height="500" aria-label="Fishing lake"></canvas>
+      <div id="notice"></div><div id="stock"></div>`
+    const lake = screenBox.querySelector('canvas')
+    lake.onclick = event => {
+      if (stopped || !board?.running || board.players[me]?.trip) return
+      const x = Math.floor(event.offsetX * 8 / lake.clientWidth)
+      const y = Math.floor(event.offsetY * 5 / lake.clientHeight)
+      const cell = y*8 + x
+      if (!board.fish.includes(cell)) return
+      if (host === me) fish(me, cell)
+      else jatos.sendGroupMsgTo(host, {id:me, cell})
+    }
+    membership()
+  }
+
+  // Each of the 40 lake cells can hold one fish.
+  function addFish(count) {
+    const free = Array.from({length:capacity}, (_,i) => i).filter(i => !board.fish.includes(i))
+    while (count-- > 0 && free.length) {
+      board.fish.push(free.splice(Math.floor(Math.random()*free.length),1)[0])
+    }
+  }
+
+  // The lowest connected member ID runs the simulation. Everyone else sends fishing requests.
+  let waitingFor, recoveryTimeout
+  function membership() {
+    if (stopped || !me) return
+    const connected = jatos.groupChannels.map(String)
+    host = String(Math.min(...connected))
+    clearTimeout(recoveryTimeout)
+    waitingFor = null
+    if (host !== me) {
+      clearInterval(timer)
+      timer = null
+      return
+    }
+    // A replacement host may have joined just before the first board arrived.
+    // Ask everyone before starting from scratch. Silence is not an empty board.
+    if (!board && connected.length > 1) {
+      waitingFor = new Set(connected.filter(id => id !== me))
+      recoveryTimeout = setTimeout(lostConnection, 5000)
+      jatos.sendGroupMsg({requestBoard:me})
+      return
+    }
+    runBoard()
+  }
+
+  function runBoard() {
+    if (!board) {
+      board = {players:{}, fish:[], elapsed:0, nextGrowth:4000, caught:0, born:0, running:false, over:false}
+      addFish(settings.initialFish)
+    }
+    if (!timer) {
+      lastTick = performance.now()
+      timer = setInterval(tick, 100)
+    }
+    syncPlayers(jatos.groupChannels.map(String))
+    publish()
+  }
+
+  function syncPlayers(ids) {
+    for (const id of Object.keys(board.players)) {
+      if (!ids.includes(id)) {
+        delete board.players[id]
+      }
+    }
+    for (const id of ids) {
+      if (board.players[id]) continue
+      const slot = colors.findIndex((color,i) => !Object.values(board.players).some(p => p.slot === i))
+      board.players[id] = {slot, cell:[0,7,32,39][slot], score:0, missed:0}
+    }
+    if (!board.running && ids.length >= settings.minPlayers) {
+      board.running = true
+      lastTick = performance.now()
+    }
+  }
+
+  function receive(message) {
+    if (stopped) return
+    if (message.requestBoard && message.requestBoard !== me) {
+      jatos.sendGroupMsgTo(message.requestBoard, {replyFrom:me, snapshot:board || null})
+    } else if (waitingFor?.delete(message.replyFrom)) {
+      if (message.snapshot && (!board || message.snapshot.elapsed > board.elapsed)) {
+        board = message.snapshot
+      }
+      if (!waitingFor.size) {
+        clearTimeout(recoveryTimeout)
+        waitingFor = null
+        runBoard()
+      }
+    } else if (message.board && message.host === host && host !== me) {
+      board = message.board
+      display()
+    } else if (host === me && board?.players[message.id]) {
+      fish(message.id, message.cell)
+    }
+  }
+
+  function publish() {
+    jatos.sendGroupMsg({host:me, board})
+    display()
+  }
+
+  function fish(id, cell) {
+    const player = board.players[id]
+    if (board.running && !player.trip && board.fish.includes(cell)) {
+      player.trip = {cell, start:board.elapsed}
+    }
+  }
+
+  function tick() {
+    if (stopped || host !== me) return
+    if (!board.running) return publish()
+    const now = performance.now()
+    const limit = settings.durationSeconds*1000
+    board.elapsed = Math.min(limit, board.elapsed + Math.round(now-lastTick))
+    lastTick = now
+
+    // Resolve earlier trips first. Randomize ties within the same tick.
+    const trips = Object.values(board.players).filter(p => p.trip &&
+      p.trip.start + settings.catchSeconds*1000 <= board.elapsed)
+    for (const p of trips) p.tie = Math.random()
+    trips.sort((a,b) => a.trip.start - b.trip.start || a.tie - b.tie)
+    for (const p of trips) {
+      p.cell = p.trip.cell
+      delete p.trip
+      const index = board.fish.indexOf(p.cell)
+      p.lastMiss = index < 0
+      if (p.lastMiss) p.missed++
+      else {
+        board.fish.splice(index,1)
+        p.score++
+        board.caught++
+      }
+    }
+    board.over = board.elapsed === limit || board.fish.length === 0
+    while (!board.over && board.elapsed >= board.nextGrowth) {
+      const before = board.fish.length
+      addFish(Math.ceil(before * settings.growthRate))
+      board.born += board.fish.length - before
+      board.nextGrowth += 4000
+    }
+    if (board.over) jatos.setGroupFixed().catch(() => console.warn('Could not close group'))
+    publish()
+  }
+
+  // Record changes, without saving every animation frame.
+  let previous = ''
+  function display() {
+    const p = board.players[me]
+    if (!p) return
+    const ms = board.elapsed
+    if (joinedAt === undefined) joinedAt = ms
+    const state = {members:Object.keys(board.players), stock:board.fish.length, born:board.born,
+      caught:board.caught, score:p.score, missed:p.missed, target:p.trip?.cell}
+    if (JSON.stringify(state) !== previous) {
+      events.push({ms, ...state})
+      previous = JSON.stringify(state)
+    }
+    byId('clock').textContent = Math.ceil(settings.durationSeconds-ms/1000) + ' s'
+    byId('scores').replaceChildren()
+    for (const [id,player] of Object.entries(board.players)) {
+      const label = document.createElement('span')
+      label.style.color = colors[player.slot]
+      label.textContent = (id === me ? 'You' : 'P'+(player.slot+1)) + ' · ' + player.score
+      byId('scores').append(label)
+    }
+    byId('stock').textContent = board.fish.length + ' / 40 fish   ·   Group catch ' + board.caught +
+      (settings.growthRate && !board.over ? '   ·   Growth in ' + Math.ceil((board.nextGrowth-ms)/1000) + ' s' : '')
+    byId('notice').textContent = !board.running ? 'Waiting for players · '+state.members.length+'/'+settings.minPlayers :
+      p.trip ? 'Fishing…' : p.lastMiss ? "Someone got there first. Pick another fish or wait." : "Tap a fish to catch it or wait for the lake to recover."
+    draw()
+    if (board.over) finish(p)
+  }
+
+  function draw() {
+    const ctx = screenBox.querySelector('canvas').getContext('2d')
+    const water = ctx.createLinearGradient(0,0,800,500)
+    water.addColorStop(0,'#137f8c')
+    water.addColorStop(1,'#064065')
+    ctx.fillStyle = water
+    ctx.fillRect(0,0,800,500)
+    const x = cell => cell%8*100+50
+    const y = cell => Math.floor(cell/8)*100+50
+    for (let i=0; i<capacity; i++) {
+      ctx.strokeStyle = '#ffffff19'
+      ctx.strokeRect(x(i)-50,y(i)-50,100,100)
+      ctx.fillStyle = '#ffffff30'
+      ctx.fillRect(x(i)-25,y(i)+30,24,3)
+      ctx.fillRect(x(i)+5,y(i)+25,12,3)
+      if (!board.fish.includes(i)) continue
+      ctx.save()
+      ctx.translate(x(i),y(i)+14)
+      if (i%3 === 0) ctx.scale(-1,1)
+      ctx.fillStyle = '#ffcb62'
+      ctx.beginPath()
+      ctx.ellipse(4,0,22,13,0,0,Math.PI*2)
+      ctx.moveTo(-14,0)
+      ctx.lineTo(-29,-12)
+      ctx.lineTo(-29,12)
+      ctx.fill()
+      ctx.fillStyle = '#143242'
+      ctx.fillRect(13,-5,5,5)
+      ctx.restore()
+    }
+    for (const [id,p] of Object.entries(board.players)) {
+      const dest = p.trip?.cell ?? p.cell
+      const t = p.trip ? Math.min(1,(board.elapsed-p.trip.start)/(settings.catchSeconds*1000)) : 0
+      ctx.save()
+      ctx.strokeStyle = colors[p.slot]
+      ctx.lineWidth = 4
+      if (p.trip) ctx.strokeRect(x(dest)-43,y(dest)-43,86,86)
+      ctx.translate(x(p.cell)*(1-t)+x(dest)*t,y(p.cell)*(1-t)+y(dest)*t-25)
+      ctx.fillStyle = colors[p.slot]
+      ctx.beginPath()
+      ctx.moveTo(-34,4)
+      ctx.lineTo(34,4)
+      ctx.lineTo(22,21)
+      ctx.lineTo(-22,21)
+      ctx.closePath()
+      ctx.fill()
+      ctx.fillStyle = '#09242c'
+      ctx.fillRect(-24,-21,48,25)
+      ctx.fillStyle = id === me ? 'white' : colors[p.slot]
+      ctx.font = 'bold 18px system-ui'
+      ctx.textAlign = 'center'
+      ctx.fillText(id === me ? 'You' : 'P'+(p.slot+1),0,-2)
+      ctx.restore()
+    }
+  }
+
+  function finish(player) {
+    stopped = true
+    clearInterval(timer)
+    const reason = board.fish.length ? 'Time up' : 'Lake depleted'
+    byId('notice').innerHTML = reason + ' · You caught ' + player.score + ' fish. <button>Save and finish</button>'
+    byId('notice').querySelector('button').onclick = async () => {
+      screenBox.textContent = 'Saving…'
+      try {
+        await jatos.submitResultData({
+          groupId:jatos.groupResultId, memberId:me, round:1, settings, joinedAt, elapsedMs:board.elapsed,
+          score:player.score, missed:player.missed, groupCatch:board.caught, births:board.born,
+          remaining:board.fish.length, reason, events
+        })
+        await jatos.endStudyWithoutRedirect(true)
+        screenBox.textContent = 'Task complete. Thank you! You can close this tab.'
+      } catch {
+        screenBox.textContent = 'Saving could not be confirmed. Please contact the researcher.'
+      }
+    }
+  }
+</script>
+</body>
+</html>

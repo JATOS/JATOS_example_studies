@@ -1,0 +1,47 @@
+{
+  "version": "3",
+  "data": {
+    "uuid": "cb5cf6ef-d922-4cfc-a8b9-49b129a8caaa",
+    "title": "Firefighters",
+    "description": "# Firefighters\n\nHow do players divide work under time pressure when everyone shares the same goal?\n\n## Try it\nOn the study page, open the dropdown next to **Run** and choose **Run 2x2**. JATOS opens 4 participant panels in one browser tab. Click **Join game** in each panel. To try late arrivals, start with one and join from the other panels during play. Tap different flames, watch the colored outlines, then tap a blue droplet to refill. A player can claim one fire at a time. Both pumps can serve multiple players at once.\n\nFor separate participants, share the same **General Multiple** link from **Study Links**.\n\nEach fire spreads to one random available adjacent tree or house per wave, horizontally or vertically. Houses hit by fire are permanently lost. Cleared squares, pumps and lost houses block spread. Actions finish before spread on the same tick. The team score is the number of houses still safe when time expires, all fires are out or all houses are lost.\n\nLate arrivals start with full tanks and play the remaining time. Once started, play continues below the starting minimum while someone remains connected. Withdraw discards that player's run and releases unfinished claims. Completed actions still count. Choose **Save and finish** in each panel.\n\n## Edit\nUse this short example in Study JSON Input:\n\n```json\n{\"durationSeconds\":15,\"minPlayers\":1,\"initialFires\":6,\"spreadSeconds\":5,\"tankSize\":2,\"actionSeconds\":1}\n```\n\nAll settings are integers. Set durationSeconds (5–300), minPlayers (1–4), initialFires (1–20), spreadSeconds (1–60), tankSize (1–10) and actionSeconds (1–10). Refilling and fighting take the same time anywhere on the map. Edit assets/index.html to change the rules or map.\n\n## Suggested comparison\n\nCompare groups with smaller and larger water tanks at the same spread rate. Do teams with fewer refills save more houses? Compare houses saved per group across several maps.\n\n## Results\nJoin by groupId and round. Each memberId saves settings, joinedAt and elapsedMs on the shared millisecond clock, extinguished, refills, teamExtinguished, housesSaved, firesRemaining, end reason and observed events. Cells are numbered 0–39 in row order. Compare individual actions with time in play.\n\nThe lowest connected member ID simulates the forest. Another browser takes over from the last shared state if it leaves. Network delays, background tabs and handovers can affect timing.\n\nA new host without a board asks the other players for a copy. If no one has a copy, play starts from the beginning. If a player fails to reply within five seconds, withdraw and restart.\n\n## Reference and license\n\nThis teaching demo is inspired by the JATOS Resource Harvesting example and uses a simplified spread rule.\n\nJATOS team · [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0.txt)",
+    "groupStudy": true,
+    "groupSessionWriteScope": "SHARED",
+    "linearStudy": true,
+    "allowPreview": false,
+    "dirName": "firefighters",
+    "comments": null,
+    "studyInput": "{\"durationSeconds\":60,\"minPlayers\":1,\"initialFires\":6,\"spreadSeconds\":5,\"tankSize\":3,\"actionSeconds\":2}",
+    "endRedirectUrl": null,
+    "studyEntryMsg": null,
+    "componentList": [
+      {
+        "uuid": "e2de217d-1272-43a6-8205-324d21f634b9",
+        "title": "Firefighters",
+        "htmlFilePath": "index.html",
+        "reloadable": false,
+        "active": true,
+        "comments": null,
+        "componentInput": null
+      }
+    ],
+    "batchList": [
+      {
+        "uuid": "89b2ddcf-2cbf-4017-895e-e4a88fbb71fa",
+        "title": "Default",
+        "active": true,
+        "maxActiveMembers": 4,
+        "maxTotalMembers": null,
+        "maxTotalWorkers": null,
+        "comments": null,
+        "batchInput": null,
+        "allowedWorkerTypes": [
+          "GeneralMultiple",
+          "PersonalSingle",
+          "PersonalMultiple",
+          "Jatos"
+        ]
+      }
+    ],
+    "config": {}
+  }
+}

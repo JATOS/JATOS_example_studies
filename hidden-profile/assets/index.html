@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hidden Profile</title>
+  <script src="jatos.slim.min.js"></script>
+  <style>
+    body { margin:0; background:#edf2f7; color:#192e48; font:17px/1.5 system-ui; }
+    main { max-width:790px; margin:4vh auto; padding:16px 16px 60px; }
+    header { color:#2855a2; font-weight:700; margin-bottom:12px; }
+    section { padding:clamp(16px,4vw,32px); background:white; border-radius:18px; box-shadow:0 10px 40px #19394712; }
+    h1 { margin:0; font-size:1.55em; }
+    p { margin:10px 0; }
+    button, input { padding:10px 16px; border-radius:9px; font:inherit; }
+    button { border:0; background:#244f98; color:white; cursor:pointer; font-weight:600; }
+    button:hover { background:#173367; }
+    button:disabled { opacity:.55; cursor:default; }
+    #cards { display:flex; flex-wrap:wrap; gap:10px; margin:18px 0; }
+    article { flex:1 1 155px; padding:14px; border-radius:12px; background:#eff4fb; }
+    article strong { font-size:1.15em; }
+    #note { padding:14px; background:#fff0cd; border-radius:12px; }
+    #messages { max-height:165px; overflow:auto; overflow-wrap:anywhere; }
+    form { display:flex; gap:8px; margin:12px 0; }
+    input { flex:1; min-width:0; border:1px solid #879bb7; }
+    #ready { background:#12665e; }
+    #stage button { margin:4px 6px 4px 0; }
+  </style>
+</head>
+<body>
+<main>
+  <header id="status">Hidden Profile · Three participants</header>
+  <section>
+    <h1 id="title">Who should lead a community festival?</h1>
+    <div id="brief" hidden>
+      <p>Choose the candidate with the most distinct verified skills. Each skill counts once.</p>
+      <div id="cards"></div>
+      <p id="note"></p>
+    </div>
+    <div id="stage" aria-live="polite">Connecting to JATOS…</div>
+  </section>
+</main>
+<script>
+  // All three participants see these skills. Each receives one extra fact.
+  const candidates = {
+    Alex: ['Budgeting', 'Scheduling', 'Public speaking'],
+    Blake: ['Volunteer training'],
+    Casey: ['First aid', 'Catering'],
+  }
+  const notes = [
+    'Blake also has experience managing event budgets.',
+    'Blake also has experience negotiating venue contracts.',
+    'Blake also has experience coordinating transport.',
+  ]
+  const byId = id => document.getElementById(id)
+  const stage = byId('stage')
+  const session = () => jatos.groupSession
+  let members, seat, initialVote, finalVote, minimum
+  let phase = 'waiting'
+  let sent = 0
+
+  jatos.onLoad(() => {
+    // Concurrent updates are safe because every write has its own key.
+    jatos.groupSessionVersioning = false
+    minimum = jatos.studyJsonInput.messagesPerPerson ?? 1
+    if (!Number.isInteger(minimum) || minimum < 1 || minimum > 5) {
+      stage.textContent = 'Set messagesPerPerson to a whole number from 1 to 5.'
+      return
+    }
+    jatos.addAbortButton({text:'Withdraw', confirmText:'Stop and discard this run?'})
+    stage.innerHTML = `<p>First, choose privately. Then discuss the candidates with two other
+      participants and vote again. You may change your mind.</p>
+      <p>Your messages are shared and saved. Withdrawing cannot recall messages already shared. Leave out personal details.
+      Stay in this tab until you finish.</p><button>Join group</button>`
+    stage.querySelector('button').onclick = () => {
+      stage.textContent = 'Waiting for the group…'
+      jatos.joinGroup({
+        onOpen: update, onMemberOpen: update, onGroupSession: update,
+        onMemberLeave: disconnected, onMemberClose: disconnected,
+        onClose: disconnected, onError: disconnected,
+      }).catch(disconnected)
+    }
+  })
+
+  function disconnected() {
+    // Once discussion ends, each person can finish independently.
+    if (['final', 'saving', 'stopped'].includes(phase)) return
+    phase = 'stopped'
+    stage.textContent = 'The group lost a connection. Please withdraw and start again with a new group.'
+  }
+
+  // Each member writes separate keys. Votes stay local until submission.
+  function everyone(key) {
+    return members.every((id, i) => session().get(key + i))
+  }
+
+  function update() {
+    if (phase === 'waiting') {
+      stage.textContent = `Waiting for participants · ${jatos.groupChannels.length} of 3 connected`
+      if (jatos.groupChannels.length !== 3) return
+      members = [...jatos.groupChannels].map(Number).sort((a,b) => a-b)
+      seat = members.indexOf(Number(jatos.groupMemberId))
+      byId('brief').hidden = false
+      for (const [name, skills] of Object.entries(candidates)) {
+        const card = document.createElement('article')
+        card.innerHTML = `<strong>${name}</strong><br>${skills.join('<br>')}`
+        byId('cards').append(card)
+      }
+      byId('note').textContent = 'Your reference note · ' + notes[seat]
+      vote('initial')
+    }
+    if (phase === 'voted' && everyone('voted')) discuss()
+    if (phase === 'discussion') {
+      showMessages()
+      if (everyone('ready')) vote('final')
+    }
+  }
+
+  function vote(step) {
+    phase = step
+    byId('status').textContent = `Participant ${seat + 1} · ${step === 'initial' ? 'First' : 'Final'} vote`
+    stage.innerHTML = '<p>Choose privately. Your vote is hidden from the group.</p>'
+    for (const name of Object.keys(candidates)) {
+      const button = document.createElement('button')
+      button.textContent = name
+      button.onclick = () => {
+        if (step === 'final') {
+          finalVote = name
+          save()
+        } else {
+          initialVote = name
+          phase = 'voted'
+          stage.textContent = 'Waiting for everyone to vote…'
+          session().set('voted' + seat, true).catch(disconnected)
+        }
+      }
+      stage.append(button)
+    }
+  }
+
+  function discuss() {
+    phase = 'discussion'
+    byId('status').textContent = `Participant ${seat + 1} · Group discussion`
+    stage.innerHTML = `<p>Compare your notes. Send at least ${minimum} ${minimum === 1 ? "message" : "messages"} before moving on.</p>
+      <div id="messages" role="log"></div>
+      <form><input aria-label="Message" maxlength="240" required placeholder="Share a fact or ask a question">
+      <button>Send</button></form>
+      <button id="ready" disabled>Ready to vote</button>`
+    const form = stage.querySelector('form')
+    const input = form.querySelector('input')
+    form.onsubmit = async event => {
+      event.preventDefault()
+      const text = input.value.trim()
+      if (!text || input.disabled) return
+      input.disabled = true
+      byId('ready').disabled = true
+      try {
+        await session().set('message-' + seat + '-' + sent, {participant:seat + 1, text})
+        sent++
+        input.value = ''
+        input.disabled = false
+        // Keep typing in another participant’s panel uninterrupted.
+        if (document.hasFocus()) input.focus()
+        byId('ready').disabled = sent < minimum
+      } catch {
+        disconnected()
+      }
+    }
+    byId('ready').onclick = () => {
+      form.remove()
+      byId('ready').replaceWith('Waiting for everyone to finish discussing…')
+      session().set('ready' + seat, true).catch(disconnected)
+    }
+  }
+
+  function messages() {
+    return Object.entries(session().getAll())
+      .filter(([key]) => key.startsWith('message-'))
+      .map(([key, message]) => message)
+  }
+
+  function showMessages() {
+    const log = byId('messages')
+    for (const message of messages().slice(log.childElementCount)) {
+      const line = document.createElement('p')
+      line.textContent = `Participant ${message.participant} · ${message.text}`
+      log.append(line)
+    }
+    log.scrollTop = log.scrollHeight
+  }
+
+  async function save() {
+    phase = 'saving'
+    stage.textContent = 'Saving…'
+    try {
+      await jatos.submitResultData({
+        groupId:jatos.groupResultId, memberId:jatos.groupMemberId, participant:seat + 1,
+        round:1, note:notes[seat], initialVote, finalVote, changed:initialVote !== finalVote,
+        messages:messages(), messagesPerPerson:minimum,
+      })
+      await jatos.endStudyWithoutRedirect(true)
+      byId('brief').hidden = true
+      byId('title').textContent = 'Task complete'
+      stage.textContent = 'Thank you! You can close this tab.'
+    } catch {
+      stage.textContent = 'Saving could not be confirmed. Please contact the researcher.'
+    }
+  }
+</script>
+</body>
+</html>

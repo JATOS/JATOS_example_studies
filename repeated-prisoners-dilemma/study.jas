@@ -1,0 +1,47 @@
+{
+  "version": "3",
+  "data": {
+    "uuid": "bed1d0bb-ced5-4066-b355-83558e47ee66",
+    "title": "Repeated Prisoner’s Dilemma",
+    "description": "# Repeated Prisoner’s Dilemma\n\nHow does a partner’s last choice influence cooperation in the next round?\n\n## Try it\n\nOn the study page, open the dropdown next to **Run** and choose **Run 2x1**. JATOS opens 2 participant panels in one browser tab. Click **Join a partner** in each panel. Keep both group limits at 2. JATOS pairs people as they arrive.\n\nFor separate participants, share the same **General Multiple** link from **Study Links**.\n\nChoose **Cooperate** or **Defect** in both panels. The highlighted cell shows your points first and your partner’s second. Advance in each panel and click **Save and finish** after the last round. If either person disconnects before the last decisions are in, withdraw and restart.\n\n## Edit\n\nThe default pair plays four rounds. For a one-shot decision with different payoffs, set **Study JSON Input** to\n\n```json\n{\"rounds\":1,\"reward\":4,\"temptation\":6,\"punishment\":2,\"sucker\":1}\n```\n\nUse 1–50 rounds and whole point values from 0 to 1000. Keep temptation (defect alone) greater than reward (both cooperate), reward greater than punishment (both defect), and punishment greater than sucker (cooperate alone). Edit **index.html** to change instructions and logic.\n\n## Suggested comparison\n\nWith multiple rounds, compare how often players cooperate after their partner cooperated or defected. Treat repeated decisions from the same pair as related observations.\n\n## Results\n\nJoin records by groupId and trials by round. Each participant saves their memberId, participant number, settings, trials and total. Each trial records choice, partnerChoice, earned and partnerEarned. In the payoff matrix, rows are personal choices and columns are partner choices, both ordered Cooperate then Defect.\n\nCount each interaction once per pair and round. The interface reveals choices after both decisions. A participant inspecting the shared group session in browser tools can see earlier submissions. This teaching example uses simulated points.\n\n## Reference and license\n\nBackground reading: Axelrod & Hamilton (1981), The Evolution of Cooperation. [Related study](https://doi.org/10.1126/science.7466396)\n\nJATOS team · [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0.txt)",
+    "groupStudy": true,
+    "groupSessionWriteScope": "SHARED",
+    "linearStudy": true,
+    "allowPreview": false,
+    "dirName": "repeated-prisoners-dilemma",
+    "comments": null,
+    "studyInput": "{\"rounds\":4,\"reward\":3,\"temptation\":5,\"punishment\":1,\"sucker\":0}",
+    "endRedirectUrl": null,
+    "studyEntryMsg": null,
+    "componentList": [
+      {
+        "uuid": "20806643-ccb4-467f-be35-769110d669c3",
+        "title": "Repeated Prisoner’s Dilemma",
+        "htmlFilePath": "index.html",
+        "reloadable": false,
+        "active": true,
+        "comments": null,
+        "componentInput": null
+      }
+    ],
+    "batchList": [
+      {
+        "uuid": "05329784-89c9-4e00-83b6-d957bea0bb5d",
+        "title": "Default",
+        "active": true,
+        "maxActiveMembers": 2,
+        "maxTotalMembers": 2,
+        "maxTotalWorkers": null,
+        "comments": null,
+        "batchInput": null,
+        "allowedWorkerTypes": [
+          "GeneralMultiple",
+          "PersonalSingle",
+          "Jatos",
+          "PersonalMultiple"
+        ]
+      }
+    ],
+    "config": {}
+  }
+}
