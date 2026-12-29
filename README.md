@@ -1,21 +1,20 @@
 # JATOS example studies
 
-These teaching examples were created by the JATOS team. Adapt the materials and validate the task, timing and scoring for your research before collecting data.
+The JATOS team has published 27 examples in the [JATOS Study Catalog](https://jatos.org/Study-Catalog?examples=1). Choose a study below to download its `.jzip`, or follow the source link to see how it works.
 
-Choose **Import Study** in JATOS and select a `.jzip`. For individual tasks, click **Run**.
+## Quick start
 
-For group studies, open the dropdown next to the study’s **Run** button. JATOS shows one panel per participant in the same browser tab. Join in each panel.
+1. In JATOS, choose **Import Study** and select the `.jzip` file.
+2. Open **Description** for instructions, settings and scoring.
+3. Click **Run** for an individual study. For a group demo, use the dropdown next to **Run** and choose the layout listed below.
 
-| Run menu | Studies | Button in each panel |
-|---|---|---|
-| **Run 2x1** | Referential Communication, Ultimatum Game, Trust Game, Repeated Prisoner’s Dilemma | **Join a partner** |
-| **Run 3x1** | Hidden Profile, Human–AI Team Collaboration | **Join group** |
-| **Run 2x2** | Multiplayer Snake, Resource Harvesting, Firefighters, Human Flocking, Emergency Evacuation, Collective Foraging | **Join game** |
-| **Run 2x2** | All other four-person studies | **Join group** |
+If you have a local copy of this repository, choose **My studies → + → From local folder** and select the folder containing `study.jas` and `assets/`.
 
-Finish or withdraw from earlier demos before starting another. Otherwise panels can join different groups. For separate participants, share the same **General Multiple** link from **Study Links**.
+These are teaching examples. Use synthetic responses for testing and validate the task, timing and scoring before collecting research data.
 
-Open **Description** for settings, editing instructions and scoring. The individual tasks use a physical keyboard. Group controls vary by study. Use synthetic responses when testing. Shared text may remain in other participants’ results after withdrawal.
+## 8 individual studies
+
+Tested on JATOS 3.11.3 and 4.0.0 with a physical keyboard. The catalog links to [v0.1](https://github.com/JATOS/JATOS_example_studies/tree/v0.1).
 
 | Study | Task | Editable source |
 |---|---|---|
@@ -27,24 +26,33 @@ Open **Description** for settings, editing instructions and scoring. The individ
 | [Digit Span](digit-span/Digit-Span.jzip) | Type the digits in the same order or in reverse. | [lab.js Builder project](digit-span/assets/Digit-Span.study.json) |
 | [Self-Paced Reading](self-paced-reading/Self-Paced-Reading.jzip) | Press Space to reveal each word, then answer a yes/no question. | [jsPsych HTML](self-paced-reading/assets/index.html) |
 | [Balloon Analogue Risk Task](bart/BART.jzip) | Press F to pump or J to bank virtual points. | [jsPsych HTML](bart/assets/index.html) |
-| [Referential Communication](referential-communication/Referential-Communication.jzip) | Describe a shape to a partner, then swap roles. | [HTML](referential-communication/assets/index.html) |
-| [Hidden Profile](hidden-profile/Hidden-Profile.jzip) | Compare three reference notes in a group chat and vote privately before and after the discussion. | [HTML](hidden-profile/assets/index.html) |
-| [Ultimatum Game](ultimatum-game/Ultimatum-Game.jzip) | Propose a split of points or decide whether to accept it. | [HTML](ultimatum-game/assets/index.html) |
-| [Public Goods Game](public-goods-game/Public-Goods-Game.jzip) | Decide how much to contribute to a pool shared by four people. | [HTML](public-goods-game/assets/index.html) |
-| [Trust Game](trust-game/Trust-Game.jzip) | Send points to a partner or decide how much of a multiplied transfer to return. | [HTML](trust-game/assets/index.html) |
-| [Beauty Contest Game](beauty-contest-game/Beauty-Contest-Game.jzip) | Guess two thirds of the average of four players’ numbers. | [HTML](beauty-contest-game/assets/index.html) |
-| [Wisdom of Crowds](wisdom-of-crowds/Wisdom-of-Crowds.jzip) | Estimate a dot count, reconsider it and see how the group average changes. | [HTML](wisdom-of-crowds/assets/index.html) |
-| [Collective Risk (Climate Game)](collective-risk/Collective-Risk.jzip) | Contribute to a shared climate fund to protect everyone’s remaining points. | [HTML](collective-risk/assets/index.html) |
-| [Misinformation and Social Networks](misinformation/Misinformation.jzip) | Share or skip fictional headlines and see how stories spread between four readers. | [HTML](misinformation/assets/index.html) |
-| [Human–AI Team Collaboration](human-ai-team/Human-AI-Team.jzip) | Discuss a decision and review an AI teammate’s advice. Requires the JATOS OpenAI-compatible proxy and a model. | [HTML](human-ai-team/assets/index.html) |
-| [Real-Time Coordination and Collective Intelligence](real-time-coordination/Real-Time-Coordination.jzip) | Guide a shared token through a maze with one direction per player. | [HTML](real-time-coordination/assets/index.html) |
-| [Repeated Prisoner’s Dilemma](repeated-prisoners-dilemma/Repeated-Prisoners-Dilemma.jzip) | Cooperate or defect in repeated decisions with one partner. | [HTML](repeated-prisoners-dilemma/assets/index.html) |
-| [Multiplayer Snake](multiplayer-snake/Multiplayer-Snake.jzip) | Join a live game and compete for stars or work toward a shared target. | [HTML](multiplayer-snake/assets/index.html) |
-| [Resource Harvesting](resource-harvesting/Resource-Harvesting.jzip) | Fish in a shared lake and decide how much to leave for regrowth. | [HTML](resource-harvesting/assets/index.html) |
-| [Firefighters](firefighters/Firefighters.jzip) | Coordinate firefighting and water refills to protect four houses. | [HTML](firefighters/assets/index.html) |
-| [Human Flocking](human-flocking/Human-Flocking.jzip) | Guide a flock toward targets that only some players can see. | [HTML](human-flocking/assets/index.html) |
-| [Emergency Evacuation](emergency-evacuation/Emergency-Evacuation.jzip) | Choose among three exits with queues and one blocked route. | [HTML](emergency-evacuation/assets/index.html) |
-| [Collective Foraging](collective-foraging/Collective-Foraging.jzip) | Search for hidden berries with or without seeing other players’ search locations. | [HTML](collective-foraging/assets/index.html) |
-| [Space Crew](space-crew/Space-Crew.jzip) | Coordinate navigation, flight, power and defenses through crew chat. | [HTML](space-crew/assets/index.html) |
 
-For local folder import, choose **My studies → + → From local folder** and select the study folder containing `study.jas` and `assets/`.
+## 19 group studies
+
+**Requires JATOS 4.0 or later.** The catalog links to [v0.2.1](https://github.com/JATOS/JATOS_example_studies/tree/v0.2.1).
+
+For a demo, JATOS opens one panel per participant in the same browser tab. Click the **Join** button in each panel. Finish or withdraw from an earlier demo first so participants join the same group.
+
+For participants on separate devices, share the same **General Multiple** link from **Study Links**. Shared messages may remain in other participants’ results after withdrawal.
+
+| Study | Run menu | Task | Editable source |
+|---|---|---|---|
+| [Referential Communication](referential-communication/Referential-Communication.jzip) | **Run 2x1** | Describe a shape to a partner, then swap roles. | [HTML](referential-communication/assets/index.html) |
+| [Hidden Profile](hidden-profile/Hidden-Profile.jzip) | **Run 3x1** | Compare three reference notes in a group chat and vote privately before and after the discussion. | [HTML](hidden-profile/assets/index.html) |
+| [Ultimatum Game](ultimatum-game/Ultimatum-Game.jzip) | **Run 2x1** | Propose a split of points or decide whether to accept it. | [HTML](ultimatum-game/assets/index.html) |
+| [Public Goods Game](public-goods-game/Public-Goods-Game.jzip) | **Run 2x2** | Decide how much to contribute to a pool shared by four people. | [HTML](public-goods-game/assets/index.html) |
+| [Trust Game](trust-game/Trust-Game.jzip) | **Run 2x1** | Send points to a partner or decide how much of a multiplied transfer to return. | [HTML](trust-game/assets/index.html) |
+| [Beauty Contest Game](beauty-contest-game/Beauty-Contest-Game.jzip) | **Run 2x2** | Guess two thirds of the average of four players’ numbers. | [HTML](beauty-contest-game/assets/index.html) |
+| [Wisdom of Crowds](wisdom-of-crowds/Wisdom-of-Crowds.jzip) | **Run 2x2** | Estimate a dot count, reconsider it and see how the group average changes. | [HTML](wisdom-of-crowds/assets/index.html) |
+| [Collective Risk (Climate Game)](collective-risk/Collective-Risk.jzip) | **Run 2x2** | Contribute to a shared climate fund to protect everyone’s remaining points. | [HTML](collective-risk/assets/index.html) |
+| [Misinformation and Social Networks](misinformation/Misinformation.jzip) | **Run 2x2** | Share or skip fictional headlines and see how stories spread between four readers. | [HTML](misinformation/assets/index.html) |
+| [Human–AI Team Collaboration](human-ai-team/Human-AI-Team.jzip) | **Run 3x1** | Discuss a decision and review an AI teammate’s advice. Requires the JATOS OpenAI-compatible proxy and a model. | [HTML](human-ai-team/assets/index.html) |
+| [Real-Time Coordination and Collective Intelligence](real-time-coordination/Real-Time-Coordination.jzip) | **Run 2x2** | Guide a shared token through a maze with one direction per player. | [HTML](real-time-coordination/assets/index.html) |
+| [Repeated Prisoner’s Dilemma](repeated-prisoners-dilemma/Repeated-Prisoners-Dilemma.jzip) | **Run 2x1** | Cooperate or defect in repeated decisions with one partner. | [HTML](repeated-prisoners-dilemma/assets/index.html) |
+| [Multiplayer Snake](multiplayer-snake/Multiplayer-Snake.jzip) | **Run 2x2** | Join a live game and compete for stars or work toward a shared target. | [HTML](multiplayer-snake/assets/index.html) |
+| [Resource Harvesting](resource-harvesting/Resource-Harvesting.jzip) | **Run 2x2** | Fish in a shared lake and decide how much to leave for regrowth. | [HTML](resource-harvesting/assets/index.html) |
+| [Firefighters](firefighters/Firefighters.jzip) | **Run 2x2** | Coordinate firefighting and water refills to protect four houses. | [HTML](firefighters/assets/index.html) |
+| [Human Flocking](human-flocking/Human-Flocking.jzip) | **Run 2x2** | Guide a flock toward targets that only some players can see. | [HTML](human-flocking/assets/index.html) |
+| [Emergency Evacuation](emergency-evacuation/Emergency-Evacuation.jzip) | **Run 2x2** | Choose among three exits with queues and one blocked route. | [HTML](emergency-evacuation/assets/index.html) |
+| [Collective Foraging](collective-foraging/Collective-Foraging.jzip) | **Run 2x2** | Search for hidden berries with or without seeing other players’ search locations. | [HTML](collective-foraging/assets/index.html) |
+| [Space Crew](space-crew/Space-Crew.jzip) | **Run 2x2** | Coordinate navigation, flight, power and defenses through crew chat. | [HTML](space-crew/assets/index.html) |
