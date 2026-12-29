@@ -42,7 +42,10 @@
   let sending = false
 
   // Study JSON Input can override these defaults.
-  jatos.onLoad(() => {
+  if (!window.jatos?.onLoad) {
+    document.getElementById('screen').textContent =
+      'Could not load jatos.slim.min.js. This study requires JATOS 4.0 or later. Check your JATOS version and connection.'
+  } else jatos.onLoad(() => {
     maximum = jatos.studyJsonInput.maximum ?? 100
     rounds = jatos.studyJsonInput.rounds ?? 3
     if (!Number.isInteger(maximum) || maximum < 1 || maximum > 1000 ||

@@ -56,7 +56,10 @@
   let seat, direction, started, maxMoves, showTrail
   let stopped = false
 
-  jatos.onLoad(() => {
+  if (!window.jatos?.onLoad) {
+    document.getElementById('screen').textContent =
+      'Could not load jatos.slim.min.js. This study requires JATOS 4.0 or later. Check your JATOS version and connection.'
+  } else jatos.onLoad(() => {
     maxMoves = jatos.studyJsonInput.maxMoves ?? 80
     showTrail = jatos.studyJsonInput.showTrail ?? true
     if (!Number.isInteger(maxMoves) || maxMoves < 20 || maxMoves > 300 || typeof showTrail !== 'boolean') {

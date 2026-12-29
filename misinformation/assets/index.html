@@ -51,7 +51,10 @@
   let submitted = false
   let complete = false
 
-  jatos.onLoad(() => {
+  if (!window.jatos?.onLoad) {
+    document.getElementById('screen').textContent =
+      'Could not load jatos.slim.min.js. This study requires JATOS 4.0 or later. Check your JATOS version and connection.'
+  } else jatos.onLoad(() => {
     const settings = jatos.studyJsonInput
     network = settings.network ?? 'ring'
     showCounts = settings.showCounts ?? true

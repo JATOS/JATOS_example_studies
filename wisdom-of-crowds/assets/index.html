@@ -40,7 +40,10 @@
   let pendingStage = null
 
   // Each number is the true dot count for one round.
-  jatos.onLoad(() => {
+  if (!window.jatos?.onLoad) {
+    document.getElementById('screen').textContent =
+      'Could not load jatos.slim.min.js. This study requires JATOS 4.0 or later. Check your JATOS version and connection.'
+  } else jatos.onLoad(() => {
     counts = jatos.studyJsonInput.counts ?? [137, 263, 189]
     feedback = jatos.studyJsonInput.feedback ?? 'all'
     if (!Array.isArray(counts) || counts.length < 1 || counts.length > 30 ||

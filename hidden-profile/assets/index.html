@@ -59,7 +59,10 @@
   let phase = 'waiting'
   let sent = 0
 
-  jatos.onLoad(() => {
+  if (!window.jatos?.onLoad) {
+    document.getElementById('stage').textContent =
+      'Could not load jatos.slim.min.js. This study requires JATOS 4.0 or later. Check your JATOS version and connection.'
+  } else jatos.onLoad(() => {
     // Concurrent updates are safe because every write has its own key.
     jatos.groupSessionVersioning = false
     minimum = jatos.studyJsonInput.messagesPerPerson ?? 1

@@ -54,7 +54,10 @@
   let orders = {}
   let stopped = false
 
-  jatos.onLoad(() => {
+  if (!window.jatos?.onLoad) {
+    document.getElementById('screen').textContent =
+      'Could not load jatos.slim.min.js. This study requires JATOS 4.0 or later. Check your JATOS version and connection.'
+  } else jatos.onLoad(() => {
     settings = {...defaults,...jatos.studyJsonInput}
     const {sectors,sectorSeconds,startingEnergy,stormChance} = settings
     if (![sectors,sectorSeconds,startingEnergy].every(Number.isInteger) ||

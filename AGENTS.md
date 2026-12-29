@@ -11,6 +11,7 @@ Read [ROADMAP.md](ROADMAP.md) and check `git status` before starting. Preserve u
 - Keep jsPsych and its plugins in separate local files. For graphical tools, include the original builder project.
 - Include all libraries, assets and license files in both the study folder and the `.jzip`. Match files and paths relative to each asset directory.
 - For new studies, load `<script src="jatos.slim.min.js"></script>` from JATOS and set `minJatosVersion: "4.0.0"` in the catalog YAML. Use the full `jatos.js` if a study needs `jatos.jQuery` or supports older JATOS versions. Let the server supply either script.
+- Keep `minJatosVersion` in the catalog YAML only. State the requirement in the description and show a useful message if the server script fails to load.
 - Avoid build systems, package managers, packaging scripts and local server installations in this repository.
 - Give participants clear instructions and practice where useful. Start with a short demo.
 - For group demos, recommend the dropdown next to the study’s **Run** button. Use **Run 2x1**, **Run 3x1** or **Run 2x2** for two, three or four participants in one browser tab. Refer to each run as a panel. Reserve **General Multiple** links for separate participants.

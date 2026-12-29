@@ -43,7 +43,10 @@
   let board = null
   let stopped = false
 
-  jatos.onLoad(() => {
+  if (!window.jatos?.onLoad) {
+    document.getElementById('screen').textContent =
+      'Could not load jatos.slim.min.js. This study requires JATOS 4.0 or later. Check your JATOS version and connection.'
+  } else jatos.onLoad(() => {
     const input = jatos.studyJsonInput
     mode = input.mode ?? 'competitive'
     durationSeconds = input.durationSeconds ?? 60

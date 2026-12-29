@@ -57,7 +57,10 @@
       </svg>`
     }
 
-    jatos.onLoad(() => {
+    if (!window.jatos?.onLoad) {
+      document.getElementById('screen').textContent =
+        'Could not load jatos.slim.min.js. This study requires JATOS 4.0 or later. Check your JATOS version and connection.'
+    } else jatos.onLoad(() => {
       roundsPerRole = jatos.studyJsonInput.roundsPerRole ?? 2
       if (!Number.isInteger(roundsPerRole) || roundsPerRole < 1 || roundsPerRole > 20) {
         screenBox.textContent = 'Set roundsPerRole to a whole number from 1 to 20.'

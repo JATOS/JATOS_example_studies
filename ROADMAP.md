@@ -11,6 +11,7 @@ using the same paths relative to the asset directory.
 
 New studies default to `<script src="jatos.slim.min.js"></script>`, served by JATOS 4.0 or later.
 The group studies use this version. The eight individual studies use `jatos.js` for JATOS 3.11.3 compatibility.
+Only the catalog YAML declares `minJatosVersion`. Group studies state the requirement in their descriptions and show a compatibility message if the slim script is unavailable.
 
 Use the built-in `jatos.addAbortButton()` in every study. Label it **Withdraw** and ask “Stop and discard this run?” before aborting.
 

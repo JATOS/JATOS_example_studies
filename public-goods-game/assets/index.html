@@ -39,7 +39,10 @@
   let sending = false
 
   // Study JSON Input can override these defaults.
-  jatos.onLoad(() => {
+  if (!window.jatos?.onLoad) {
+    document.getElementById('screen').textContent =
+      'Could not load jatos.slim.min.js. This study requires JATOS 4.0 or later. Check your JATOS version and connection.'
+  } else jatos.onLoad(() => {
     points = jatos.studyJsonInput.points ?? 10
     rounds = jatos.studyJsonInput.rounds ?? 3
     multiplier = jatos.studyJsonInput.multiplier ?? 2

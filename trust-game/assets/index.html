@@ -35,7 +35,10 @@
   let stopped = false
 
   // Change these defaults or use Study JSON Input in JATOS.
-  jatos.onLoad(() => {
+  if (!window.jatos?.onLoad) {
+    document.getElementById('screen').textContent =
+      'Could not load jatos.slim.min.js. This study requires JATOS 4.0 or later. Check your JATOS version and connection.'
+  } else jatos.onLoad(() => {
     points = jatos.studyJsonInput.points ?? 10
     rounds = jatos.studyJsonInput.rounds ?? 4
     multiplier = jatos.studyJsonInput.multiplier ?? 3

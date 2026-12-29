@@ -38,7 +38,10 @@
   let stopped = false
 
   // Each number is your payoff. Rows are your choices, columns are your partner’s.
-  jatos.onLoad(() => {
+  if (!window.jatos?.onLoad) {
+    document.getElementById('screen').textContent =
+      'Could not load jatos.slim.min.js. This study requires JATOS 4.0 or later. Check your JATOS version and connection.'
+  } else jatos.onLoad(() => {
     const settings = jatos.studyJsonInput
     rounds = settings.rounds ?? 4
     const reward = settings.reward ?? 3
