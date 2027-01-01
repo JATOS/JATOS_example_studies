@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Memory Task</title>
+  <script src="jatos.slim.min.js"></script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>Connecting to JATOS…</main>
+<script src="common.js"></script>
+<script>
+  start(session => {
+    const {displayMs = 4000} = jatos.studyJsonInput || {}
+    // Change only the spacing between digits.
+    const condition = session.condition
+    const digits = Array.from({length: 9}, () => Math.floor(Math.random() * 10)).join('')
+    const display = condition === 'grouped' ? digits.match(/.../g).join(' ') : digits
+    page('Remember the digits', `
+      <p>You’ll see nine digits for ${displayMs / 1000} seconds. Memorize them in order without taking notes.</p>
+      <p class="example">For example, if you see <b>0 4 7</b>, enter <b>047</b>.</p>
+      <button>Show digits</button>`)
+    main.querySelector('button').onclick = () => {
+      main.innerHTML = `<article class="target">${display}</article>`
+      setTimeout(askForDigits, displayMs)
+    }
+
+    function askForDigits() {
+      page('What were the digits?', `
+        <form><label>Enter nine digits in order. Guess any you missed.<br>
+        <input inputmode="numeric" pattern="[0-9]{9}" maxlength="9" autocomplete="off" required></label>
+        <br><button>Continue</button></form>`)
+      main.querySelector('input').focus()
+      main.querySelector('form').onsubmit = event => {
+        event.preventDefault()
+        const answer = main.querySelector('input').value
+        session.score = [...digits].filter((digit, i) => digit === answer[i]).length
+        next({condition, displayMs, digits, answer, score: session.score})
+      }
+    }
+  })
+</script>
+</body>
+</html>

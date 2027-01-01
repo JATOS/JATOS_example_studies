@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chinese Whispers</title>
+  <script src="jatos.slim.min.js"></script>
+  <style>
+    body { background:#f4f0e7; color:#203e49; font:18px/1.45 system-ui,sans-serif; margin:0 }
+    main { width:min(600px,92vw); margin:6vh auto 90px }
+    h1 { font: bold clamp(30px,5vw,44px) Georgia,serif; margin:12px 0 }
+    small { color:#996037; font-weight:bold; letter-spacing:.12em }
+    canvas { display:block; width:100%; background:white; border-radius:14px; box-shadow:0 4px #ded7c9; margin:18px 0 }
+    canvas.active { touch-action:none; cursor:crosshair }
+    button { font:inherit; font-weight:bold; cursor:pointer; padding:11px 16px; border:0; border-radius:10px; background:#12675f; color:white }
+    button:disabled { opacity:.45; cursor:default }
+    #undo { background:#dce6e4; color:#203e49 }
+    nav { display:flex; justify-content:space-between }
+  </style>
+</head>
+<body>
+<main>
+  <small>CHINESE WHISPERS</small>
+  <section>Connecting to JATOS…</section>
+</main>
+<script type="module">
+  // A drawing is a list of strokes. Each stroke is a list of [x, y] points.
+  const seed = [
+    [[135,235],[464,235],[419,290],[184,290],[135,235]],
+    [[288,234],[288,55],[169,211],[288,211]],
+    [[313,90],[313,211],[416,211],[313,90]],
+    [[288,56],[350,68],[288,80]],
+    [[100,316],[142,306],[184,316],[226,306],[268,316],[310,306],[352,316],[394,306],[436,316],[478,306]]
+  ]
+  const screenBox = document.querySelector('section')
+  const board = '<canvas width="600" height="360"></canvas>'
+  let viewSeconds
+
+  if (!window.jatos?.onLoad) {
+    screenBox.textContent = 'Could not load jatos.slim.min.js. Check your connection and use JATOS 4.0 or later.'
+  } else jatos.onLoad(() => {
+    viewSeconds = jatos.studyJsonInput?.viewSeconds ?? 5
+    showWithdraw()
+    if (!Number.isInteger(viewSeconds) || viewSeconds < 1 || viewSeconds > 60) {
+      screenBox.textContent = 'Set viewSeconds to a whole number from 1 to 60 in Study JSON Input.'
+      return
+    }
+    screenBox.innerHTML = `<h1>Pass the drawing along</h1>
+      <p>Look at a drawing for ${viewSeconds} seconds. When it disappears, draw it from memory using your mouse or touchscreen.</p>
+      <p>Leave out names and personal details. You can withdraw until you click Pass it on. After that, your drawing may already be visible to the next participant and cannot be recalled.</p>
+      <button>Show drawing</button>`
+    screenBox.querySelector('button').onclick = showDrawing
+  })
+
+  function showWithdraw() {
+    jatos.addAbortButton({text:'Withdraw', tooltip: 'Stop and discard this run', confirmText:'Stop and discard this run?', style:'color:#203e49;font-size:16px'})
+  }
+
+  function showDrawing() {
+    const source = jatos.batchSession.get('drawing') || {generation:0, strokes:seed}
+    screenBox.innerHTML = `<h1>Remember this drawing</h1>${board}<p>You have ${viewSeconds} seconds to look.</p>`
+    render(document.querySelector('canvas'), source.strokes)
+    setTimeout(() => drawFromMemory(source), viewSeconds * 1000)
+  }
+
+  function render(canvas, strokes) {
+    const pen = canvas.getContext('2d')
+    pen.clearRect(0, 0, canvas.width, canvas.height)
+    pen.strokeStyle = '#203e49'
+    pen.lineWidth = 5
+    pen.lineCap = pen.lineJoin = 'round'
+    for (const stroke of strokes) {
+      pen.beginPath()
+      pen.moveTo(...stroke[0])
+      for (const point of stroke) pen.lineTo(...point)
+      pen.stroke()
+    }
+  }
+
+  function drawFromMemory(source) {
+    screenBox.innerHTML = `<h1>Draw what you remember</h1>${board}
+      <nav><button id="undo" disabled>Undo</button><button id="send" disabled>Pass it on</button></nav>
+      <p role="status"></p>`
+    const canvas = document.querySelector('canvas')
+    canvas.className = 'active'
+    const undo = document.getElementById('undo')
+    const send = document.getElementById('send')
+    const strokes = []
+    let pointer
+    let points = 0
+
+    function addPoint(event) {
+      if (event.pointerId !== pointer) return
+      if (points >= 1500) {
+        screenBox.querySelector('p').textContent = 'Drawing limit reached. Undo a stroke or pass it on.'
+        return
+      }
+      const x = Math.round(event.offsetX * canvas.width / canvas.clientWidth)
+      const y = Math.round(event.offsetY * canvas.height / canvas.clientHeight)
+      const stroke = strokes.at(-1)
+      const last = stroke.at(-1)
+      if (last && Math.hypot(x - last[0], y - last[1]) < 3) return
+      stroke.push([x, y])
+      points++
+      render(canvas, strokes)
+      undo.disabled = send.disabled = false
+    }
+
+    canvas.onpointerdown = event => {
+      if (pointer !== undefined || event.button !== 0 || points >= 1500) return
+      pointer = event.pointerId
+      canvas.setPointerCapture(pointer)
+      strokes.push([])
+      addPoint(event)
+    }
+    canvas.onpointermove = addPoint
+    canvas.onlostpointercapture = () => { pointer = undefined }
+    undo.onclick = () => {
+      points -= strokes.pop().length
+      render(canvas, strokes)
+      screenBox.querySelector('p').textContent = ''
+      undo.disabled = send.disabled = strokes.length === 0
+    }
+    send.onclick = () => save(source, strokes)
+  }
+
+  async function save(source, strokes) {
+    screenBox.textContent = 'Saving…'
+    document.querySelector('[title="Stop and discard this run"]')?.remove()
+    const drawing = {generation:source.generation + 1, strokes}
+    try {
+      // Only replace the drawing we actually saw. JATOS also checks the batch version.
+      const current = jatos.batchSession.get('drawing')
+      if ((current?.generation ?? 0) !== source.generation) return retry()
+      await jatos.batchSession.set('drawing', drawing)
+    } catch (error) {
+      if (/Version mismatch|Concurrent update conflict/.test(String(error))) return retry()
+      screenBox.textContent = 'Could not confirm the handoff. Please contact the researcher.'
+      return
+    }
+    try {
+      await jatos.submitResultData({generation:drawing.generation, viewSeconds, original:source.strokes, copy:strokes})
+      await jatos.endStudyWithoutRedirect(true)
+      screenBox.innerHTML = '<h1>Thank you!</h1><p>Your drawing is ready for the next participant.</p>'
+      addEndButton(screenBox)
+    } catch {
+      screenBox.textContent = 'Your drawing was shared, but saving the result could not be confirmed. Please contact the researcher.'
+    }
+  }
+
+  function retry() {
+    showWithdraw()
+    screenBox.innerHTML = '<h1>The drawing changed</h1><p>Someone else finished first. Try again with the latest drawing.</p><button>Show drawing</button>'
+    screenBox.querySelector('button').onclick = showDrawing
+  }
+
+  function addEndButton(container) {
+    if (jatos.workerType !== 'Jatos') return
+    const button = document.createElement('button')
+    button.textContent = 'End'
+    button.style.display = 'block'
+    button.style.margin = '16px auto 0'
+    button.onclick = () => {
+      button.disabled = true
+      if (window.self !== window.top && typeof parent.onIframeComplete === 'function') {
+        parent.onIframeComplete(jatos.urlQueryParameters.frameId, jatos.studyId)
+      } else {
+        const base = jatos.urlBasePath ?? location.pathname.split('/publix/')[0] + '/'
+        location.href = base + 'jatos/' + jatos.studyId
+      }
+    }
+    container.append(button)
+  }
+</script>
+</body>
+</html>

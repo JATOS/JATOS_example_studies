@@ -1,0 +1,47 @@
+{
+  "version": "3",
+  "data": {
+    "uuid": "319e9c46-e1d3-44fa-89fe-64c8268b9541",
+    "title": "Chinese Whispers",
+    "description": "# Chinese Whispers\n\n**Requires JATOS 4.0 or later.** How does a drawing change as people reproduce it from memory?\n\n## Try it\nClick **Run**, then **Show drawing**. Memorize the picture and redraw it with a mouse or finger. Use **Undo** to remove the last stroke. Click **Pass it on**, then **End**. Run the study again to see your drawing as the next stimulus.\n\n## How the chain works\nStart a new batch for each independent chain. The first run sees a sailboat. The Batch Session stores only the latest drawing and its generation under `drawing`. Participants can arrive hours apart. Give each person a Personal Single link in the same batch and invite them in sequence. If two people copy the same drawing, the first accepted copy advances the chain. The other person can retry with the latest drawing.\n\nBatch data is visible to participants. Use trusted participants and avoid personal or sensitive content. Withdrawal is available until **Pass it on**. A shared drawing cannot be recalled, even if saving the individual result fails. If another participant wins the same turn, withdrawal is available again before retrying.\n\n## Edit\nExample Study JSON Input:\n\n```json\n{\"viewSeconds\":2}\n```\n\nSet viewing time to a whole number from 1 to 60 seconds (default 5). Change the seed in assets/index.html before starting a fresh batch.\n\n## Results\nSort by generation within each batch. Generation 1 is the first copy. Each result includes viewSeconds, original and copy. Each drawing contains strokes made of x and y coordinate pairs on a 600 × 360 canvas, up to 1500 sampled points per copy. Compare which features persist or disappear across generations. There is no automatic score. For an uninterrupted chain check that each copy matches the next original.\n\n## Reference and license\nInspired by the serial reproduction method in F. C. Bartlett (1932), *Remembering*. Original drawing and teaching activity by the JATOS team.\n\n[Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0.txt)",
+    "groupStudy": false,
+    "groupSessionWriteScope": "SHARED",
+    "linearStudy": true,
+    "allowPreview": false,
+    "dirName": "chinese-whispers",
+    "comments": null,
+    "studyInput": "{\"viewSeconds\":5}",
+    "endRedirectUrl": null,
+    "studyEntryMsg": null,
+    "componentList": [
+      {
+        "uuid": "040df2b6-78b1-4448-97af-76d99d60c599",
+        "title": "Chinese Whispers",
+        "htmlFilePath": "index.html",
+        "reloadable": false,
+        "active": true,
+        "comments": null,
+        "componentInput": null
+      }
+    ],
+    "batchList": [
+      {
+        "uuid": "5531d43b-1579-4a9f-82d2-a050256cd846",
+        "title": "Default",
+        "active": true,
+        "maxActiveMembers": null,
+        "maxTotalMembers": null,
+        "maxTotalWorkers": null,
+        "comments": null,
+        "batchInput": null,
+        "allowedWorkerTypes": [
+          "GeneralMultiple",
+          "PersonalMultiple",
+          "Jatos",
+          "PersonalSingle"
+        ]
+      }
+    ],
+    "config": {}
+  }
+}

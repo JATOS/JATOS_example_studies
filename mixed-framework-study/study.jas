@@ -1,0 +1,65 @@
+{
+  "version": "3",
+  "data": {
+    "uuid": "59a8a299-08c2-45a3-8254-1c22479f9121",
+    "title": "Mixed Framework Study",
+    "description": "# Mixed Framework Study\n\n**Requires JATOS 4.0 or later.** Learn words in lab.js, take a jsPsych 8 recognition test and estimate your score in plain HTML. JATOS connects all three components.\n\n## Try it\nClick **Run** on the study page. Use a physical keyboard. Click Start, memorize four words, then press F for familiar or J for new. Estimate your score before seeing feedback.\n\nThe Study Session carries the randomly sampled words into the test and the score into the final question. Each component loads its own HTML page. Only plain data passes between frameworks.\n\nLearn (lab.js) saves the words and duration (wordMs, 200–5000 ms per word). Recognize (jsPsych 8) saves old/new status, key, response time in ms and correctness. Confidence (plain HTML) saves the estimate and actual score out of eight. Subtract score from estimate to measure overestimation. Eight trials are too few for a reliable individual assessment.\n\nReferences and bundled libraries include [lab.js](https://lab.js.org/) and [jsPsych 8](https://www.jspsych.org/v8/). License files are in assets.\n\n## Edit\nKeep the three components in order. Edit learn.html, recognize.html or confidence.html in assets. The word list and shared functions are in common.js. Try this Study JSON Input\n\n```json\n{\"wordMs\": 600}\n```\n\nJoin component results by JATOS study result ID.\n\nJATOS team · [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0.txt).",
+    "groupStudy": false,
+    "groupSessionWriteScope": "SHARED",
+    "linearStudy": true,
+    "allowPreview": false,
+    "dirName": "mixed-framework-study",
+    "comments": null,
+    "studyInput": "{\"wordMs\":1200}",
+    "endRedirectUrl": null,
+    "studyEntryMsg": null,
+    "componentList": [
+      {
+        "uuid": "9147f11d-06f5-4c3b-86f2-637d4cee25a0",
+        "title": "Learn (lab.js)",
+        "htmlFilePath": "learn.html",
+        "reloadable": false,
+        "active": true,
+        "comments": null,
+        "componentInput": null
+      },
+      {
+        "uuid": "fc3462d7-b68d-42bf-9c45-e7df5b2970eb",
+        "title": "Recognize (jsPsych 8)",
+        "htmlFilePath": "recognize.html",
+        "reloadable": false,
+        "active": true,
+        "comments": null,
+        "componentInput": null
+      },
+      {
+        "uuid": "8c25574a-0e4f-4368-9f9b-ffd1450a765f",
+        "title": "Confidence (plain HTML)",
+        "htmlFilePath": "confidence.html",
+        "reloadable": false,
+        "active": true,
+        "comments": null,
+        "componentInput": null
+      }
+    ],
+    "batchList": [
+      {
+        "uuid": "96a6a41f-48f1-4d13-be42-9a5e5f71d661",
+        "title": "Default",
+        "active": true,
+        "maxActiveMembers": null,
+        "maxTotalMembers": null,
+        "maxTotalWorkers": null,
+        "comments": null,
+        "batchInput": null,
+        "allowedWorkerTypes": [
+          "GeneralMultiple",
+          "PersonalMultiple",
+          "Jatos",
+          "PersonalSingle"
+        ]
+      }
+    ],
+    "config": {}
+  }
+}

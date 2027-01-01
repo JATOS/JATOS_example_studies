@@ -54,7 +54,7 @@
     }
     // Each participant writes a separate key, so simultaneous contributions are safe.
     jatos.groupSessionVersioning = false
-    jatos.addAbortButton({text:'Withdraw', confirmText:'Stop and discard this run?'})
+    jatos.addAbortButton({text:'Withdraw', tooltip: 'Stop and discard this run', confirmText:'Stop and discard this run?'})
     screenBox.innerHTML = `<h1>How much will you contribute?</h1>
       <p>You play in a group of four for ${rounds === 1 ? 'one round' : rounds + ' rounds'}.
       Each round you receive ${points} new points. Keep any amount and contribute the rest to a shared pool.</p>
@@ -154,12 +154,32 @@
       await jatos.submitResultData({
         groupId:jatos.groupResultId, memberId:jatos.groupMemberId, participant, points, rounds, multiplier, trials, total,
       })
+      document.querySelector('[title="Stop and discard this run"]')?.remove()
       await jatos.endStudyWithoutRedirect(true)
       statusLine.textContent = 'Public Goods Game'
       screenBox.innerHTML = `<h1>Task complete</h1>You earned ${total} points. Thank you! You can close this tab.`
+      addEndButton(screenBox)
     } catch {
       screenBox.textContent = 'Saving could not be confirmed. Please contact the researcher.'
     }
+  }
+
+  function addEndButton(container) {
+    if (jatos.workerType !== 'Jatos') return
+    const button = document.createElement('button')
+    button.textContent = 'End'
+    button.style.display = 'block'
+    button.style.margin = '16px auto 0'
+    button.onclick = () => {
+      button.disabled = true
+      if (window.self !== window.top && typeof parent.onIframeComplete === 'function') {
+        parent.onIframeComplete(jatos.urlQueryParameters.frameId, jatos.studyId)
+      } else {
+        const base = jatos.urlBasePath ?? location.pathname.split('/publix/')[0] + '/'
+        location.href = base + 'jatos/' + jatos.studyId
+      }
+    }
+    container.append(button)
   }
 </script>
 </body>

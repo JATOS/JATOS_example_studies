@@ -240,6 +240,7 @@
             if (!end?.then) throw new Error('Completion unavailable')
             await end
             message('Task complete. Thank you! You can close this window.')
+            addEndButton(main)
           } catch {
             message(
               'Saving or completion could not be confirmed. Please contact the researcher before closing.',
@@ -289,5 +290,23 @@
         }
       })
 
+
+      function addEndButton(container) {
+        if (jatos.workerType !== 'Jatos') return
+        const button = document.createElement('button')
+        button.textContent = 'End'
+        button.style.display = 'block'
+        button.style.margin = '16px auto 0'
+        button.onclick = () => {
+          button.disabled = true
+          if (window.self !== window.top && typeof parent.onIframeComplete === 'function') {
+            parent.onIframeComplete(jatos.urlQueryParameters.frameId, jatos.studyId)
+          } else {
+            const base = jatos.urlBasePath ?? location.pathname.split('/publix/')[0] + '/'
+            location.href = base + 'jatos/' + jatos.studyId
+          }
+        }
+        container.append(button)
+      }
     </script>
   </body>

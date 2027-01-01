@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Drawing from Memory</title>
+  <script src="jatos.slim.min.js"></script>
+  <style>
+    body { background:#f4f0e7; color:#203e49; font:18px/1.45 system-ui,sans-serif; margin:0 }
+    main { width:min(600px,92vw); margin:6vh auto 90px }
+    h1 { font: bold clamp(30px,5vw,44px) Georgia,serif; margin:12px 0 }
+    small { color:#996037; font-weight:bold; letter-spacing:.12em }
+    canvas { display:block; width:100%; background:white; border-radius:14px; box-shadow:0 4px #ded7c9; margin:18px 0 }
+    canvas.active { touch-action:none; cursor:crosshair }
+    button { font:inherit; font-weight:bold; cursor:pointer; padding:11px 16px; border:0; border-radius:10px; background:#12675f; color:white }
+    button:disabled { opacity:.45; cursor:default }
+    #undo { background:#dce6e4; color:#203e49 }
+    nav { display:flex; justify-content:space-between }
+  </style>
+</head>
+<body>
+<main>
+  <small>DRAWING FROM MEMORY</small>
+  <section>Connecting to JATOS…</section>
+</main>
+<script type="module">
+  // A drawing is a list of strokes. Each stroke is a list of [x, y] points.
+  const figure = [
+    [[180,100],[380,100],[380,260],[180,260],[180,100]],
+    [[180,100],[380,260],[475,180],[380,100]],
+    [[180,260],[380,100]],
+    [[280,180],[280,50],[330,50]],
+    [[125,180],[225,180]],
+    [[225,140],[225,220]],
+    [[310,260],[345,305],[380,260]]
+  ]
+  const screenBox = document.querySelector('section')
+  const board = '<canvas width="600" height="360"></canvas>'
+  let viewSeconds
+
+  if (!window.jatos?.onLoad) {
+    screenBox.textContent = 'Could not load jatos.slim.min.js. Check your connection and use JATOS 4.0 or later.'
+  } else jatos.onLoad(() => {
+    viewSeconds = jatos.studyJsonInput?.viewSeconds ?? 5
+    jatos.addAbortButton({text:'Withdraw', tooltip: 'Stop and discard this run', confirmText:'Stop and discard this run?', style:'color:#203e49;font-size:16px'})
+    if (!Number.isInteger(viewSeconds) || viewSeconds < 1 || viewSeconds > 60) {
+      screenBox.textContent = 'Set viewSeconds to a whole number from 1 to 60 in Study JSON Input.'
+      return
+    }
+    screenBox.innerHTML = `<h1>Remember the figure</h1>
+      <p>Look at a drawing for ${viewSeconds} seconds. When it disappears, draw it from memory using your mouse or touchscreen.</p>
+      <p>Your drawing will be saved as an image for the researcher. Leave out names and personal details.</p>
+      <button>Show drawing</button>`
+    screenBox.querySelector('button').onclick = showDrawing
+  })
+
+  function showDrawing() {
+    screenBox.innerHTML = `<h1>Remember this drawing</h1>${board}<p>You have ${viewSeconds} seconds to look.</p>`
+    render(document.querySelector('canvas'), figure)
+    setTimeout(drawFromMemory, viewSeconds * 1000)
+  }
+
+  function render(canvas, strokes) {
+    const pen = canvas.getContext('2d')
+    pen.fillStyle = 'white'
+    pen.fillRect(0, 0, canvas.width, canvas.height)
+    pen.strokeStyle = '#203e49'
+    pen.lineWidth = 5
+    pen.lineCap = pen.lineJoin = 'round'
+    for (const stroke of strokes) {
+      pen.beginPath()
+      pen.moveTo(...stroke[0])
+      for (const point of stroke) pen.lineTo(...point)
+      pen.stroke()
+    }
+  }
+
+  function drawFromMemory() {
+    screenBox.innerHTML = `<h1>Draw what you remember</h1>${board}
+      <nav><button id="undo" disabled>Undo</button><button id="send" disabled>Save drawing</button></nav>
+      <p role="status"></p>`
+    const canvas = document.querySelector('canvas')
+    canvas.className = 'active'
+    const undo = document.getElementById('undo')
+    const send = document.getElementById('send')
+    render(canvas, [])
+    const strokes = []
+    let pointer
+    const start = performance.now()
+
+    function addPoint(event) {
+      if (event.pointerId !== pointer) return
+      const x = Math.round(event.offsetX * canvas.width / canvas.clientWidth)
+      const y = Math.round(event.offsetY * canvas.height / canvas.clientHeight)
+      const stroke = strokes.at(-1)
+      const last = stroke.at(-1)
+      if (last && Math.hypot(x - last[0], y - last[1]) < 3) return
+      stroke.push([x, y])
+      render(canvas, strokes)
+      undo.disabled = send.disabled = false
+    }
+
+    canvas.onpointerdown = event => {
+      if (pointer !== undefined || event.button !== 0) return
+      pointer = event.pointerId
+      canvas.setPointerCapture(pointer)
+      strokes.push([])
+      addPoint(event)
+    }
+    canvas.onpointermove = addPoint
+    canvas.onlostpointercapture = () => { pointer = undefined }
+    undo.onclick = () => {
+      strokes.pop()
+      render(canvas, strokes)
+      screenBox.querySelector('p').textContent = ''
+      undo.disabled = send.disabled = strokes.length === 0
+    }
+    send.onclick = async () => {
+      const drawingMs = Math.round(performance.now() - start)
+      const filename = 'drawing.png'
+      screenBox.textContent = 'Saving your drawing…'
+      try {
+        // Attach the PNG to this component result, then save the measurements as JSON.
+        const png = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'))
+        if (!png) throw new Error('PNG creation failed')
+        await jatos.uploadResultFile(png, filename)
+        await jatos.submitResultData({filename, viewSeconds, drawingMs, strokeCount: strokes.length})
+        document.querySelector('[title="Stop and discard this run"]')?.remove()
+        await jatos.endStudyWithoutRedirect(true)
+        screenBox.innerHTML = '<h1>Thank you!</h1><p>Your drawing was saved.</p>'
+        addEndButton(screenBox)
+      } catch {
+        screenBox.textContent = 'Saving could not be confirmed. Please contact the researcher.'
+      }
+    }
+  }
+
+  function addEndButton(container) {
+    if (jatos.workerType !== 'Jatos') return
+    const button = document.createElement('button')
+    button.textContent = 'End'
+    button.style.display = 'block'
+    button.style.margin = '16px auto 0'
+    button.onclick = () => {
+      button.disabled = true
+      if (window.self !== window.top && typeof parent.onIframeComplete === 'function') {
+        parent.onIframeComplete(jatos.urlQueryParameters.frameId, jatos.studyId)
+      } else {
+        const base = jatos.urlBasePath ?? location.pathname.split('/publix/')[0] + '/'
+        location.href = base + 'jatos/' + jatos.studyId
+      }
+    }
+    container.append(button)
+  }
+</script>
+</body>
+</html>

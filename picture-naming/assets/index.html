@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Picture Naming</title>
+  <script src="jatos.slim.min.js"></script>
+  <style>
+    body { margin:0; background:#edf3fa; color:#203650; font:18px/1.5 system-ui,sans-serif }
+    main { width:min(540px,90vw); margin:7vh auto 90px }
+    h1 { margin:10px 0; font-size:clamp(28px,6vw,40px) }
+    button { padding:13px 20px; font:inherit; font-weight:bold; background:#234f96; color:white; border:0; border-radius:10px; cursor:pointer }
+    button:hover { background:#173869 }
+    figure { margin:18px 0; padding:24px; background:white; border-radius:18px; text-align:center }
+    img { width:min(100%,36vh,300px) }
+    strong { color:#b02738 }
+    audio { display:block; width:100%; margin:4px 0 16px }
+  </style>
+</head>
+<body>
+<main>Connecting to JATOS…</main>
+<script type="module">
+  // Place the pictures in this folder and list them in presentation order.
+  const pictures = ['apple.svg', 'key.svg', 'umbrella.svg']
+  const main = document.querySelector('main')
+  let stream
+  let withdrawn = false
+  let seconds
+  // Choose the filename extension before recording. Some browsers clear mimeType on stop.
+  const formats = {'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a'}
+  let mimeType
+
+  function releaseMic() {
+    stream?.getTracks().forEach(track => track.stop())
+  }
+  window.addEventListener('pagehide', releaseMic)
+
+  if (!window.jatos?.onLoad) {
+    main.textContent = 'Could not load jatos.slim.min.js. Check your connection and use JATOS 4.0 or later.'
+  } else jatos.onLoad(() => {
+    seconds = jatos.studyJsonInput?.recordSeconds ?? 3
+    jatos.addAbortButton({
+      text:'Withdraw', tooltip: 'Stop and discard this run', confirmText:'Stop and discard this run?',
+      action(message) {
+        withdrawn = true
+        releaseMic()
+        jatos.abortStudy(message)
+      }
+    })
+    if (!Number.isInteger(seconds) || seconds < 1 || seconds > 15) {
+      main.textContent = 'Set recordSeconds to a whole number from 1 to 15 in Study JSON Input.'
+      return
+    }
+    if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+      main.textContent = 'Use a browser with microphone recording support over HTTPS or localhost.'
+      return
+    }
+    mimeType = Object.keys(formats).find(type => MediaRecorder.isTypeSupported(type))
+    if (!mimeType) {
+      main.textContent = 'Please use a browser that can record WebM, Ogg or MP4 audio.'
+      return
+    }
+    welcome()
+  })
+
+  function welcome(error = '') {
+    main.innerHTML = `<h1>Name each picture</h1>
+      <p>You’ll see ${pictures.length} pictures. Say the name of each object aloud as soon as it appears.</p>
+      <p>Allow microphone access when prompted. Each picture starts a ${seconds}-second recording. The microphone stays active between pictures.</p>
+      <p>You can listen before sending the recordings to the researcher. Speak only the object names and choose a quiet place.</p>
+      <p role="alert">${error}</p><button>Enable microphone</button>`
+    main.querySelector('button').onclick = prepare
+  }
+
+  async function prepare() {
+    main.textContent = 'Preparing microphone…'
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({audio:true})
+      if (withdrawn) return releaseMic()
+    } catch {
+      return welcome('Could not access a microphone. Check your device and browser permissions, then try again.')
+    }
+    try {
+      const images = pictures.map(file => {
+        const image = new Image()
+        image.src = file
+        image.alt = 'Object to name'
+        return image
+      })
+      await Promise.all(images.map(image => image.decode()))
+      if (withdrawn) return
+      main.innerHTML = '<h1>Ready?</h1><p>Your microphone is on. Say one word per picture.</p><button>Start</button>'
+      main.querySelector('button').onclick = () => run(images)
+    } catch {
+      releaseMic()
+      main.textContent = 'Could not load the pictures. Please contact the researcher.'
+    }
+  }
+
+  function record() {
+    return new Promise((resolve, reject) => {
+      const recorder = new MediaRecorder(stream, {mimeType})
+      const chunks = []
+      recorder.ondataavailable = event => chunks.push(event.data)
+      recorder.onerror = reject
+      recorder.onstop = () => {
+        const clip = new Blob(chunks, {type: chunks[0]?.type || mimeType})
+        if (clip.size && stream.active) resolve(clip)
+        else reject(new Error('Recording interrupted'))
+      }
+      recorder.start()
+      setTimeout(() => {
+        if (recorder.state === 'recording') recorder.stop()
+      }, seconds * 1000)
+    })
+  }
+
+  async function run(images) {
+    const clips = []
+    try {
+      for (const [index, image] of images.entries()) {
+        main.innerHTML = `Picture ${index + 1} of ${images.length}<h1>Name this object</h1>
+          <figure></figure><strong>● Recording</strong>`
+        main.querySelector('figure').append(image)
+        clips.push(await record())
+        main.textContent = 'Get ready…'
+        await new Promise(resolve => setTimeout(resolve, 600))
+        if (withdrawn) return
+      }
+    } catch {
+      if (!withdrawn) welcome('Recording was interrupted. Check your microphone and try again.')
+      return
+    } finally {
+      releaseMic()
+    }
+    main.innerHTML = '<h1>Review your recordings</h1><p>The microphone is off. Listen to the clips or withdraw to discard them.</p>'
+    clips.forEach((clip, index) => {
+      const player = document.createElement('audio')
+      player.controls = true
+      player.src = URL.createObjectURL(clip)
+      main.append('Picture ' + (index + 1), player)
+    })
+    const save = document.createElement('button')
+    save.textContent = 'Save recordings'
+    save.onclick = () => upload(clips)
+    main.append(save)
+  }
+
+  async function upload(clips) {
+    main.textContent = 'Saving recordings…'
+    const trials = []
+    try {
+      for (const [index, clip] of clips.entries()) {
+        if (withdrawn) return
+        const filename = 'response-' + (index + 1) + '.' + formats[mimeType]
+        await jatos.uploadResultFile(clip, filename)
+        trials.push({picture:pictures[index], filename, mimeType:clip.type, bytes:clip.size})
+      }
+      if (withdrawn) return
+      await jatos.submitResultData({recordSeconds:seconds, trials})
+      document.querySelector('[title="Stop and discard this run"]')?.remove()
+      await jatos.endStudyWithoutRedirect(true)
+      main.innerHTML = '<h1>Thank you!</h1><p>Your recordings were saved.</p>'
+      addEndButton(main)
+    } catch {
+      main.textContent = 'Saving could not be confirmed. Please contact the researcher.'
+    }
+  }
+
+  function addEndButton(container) {
+    if (jatos.workerType !== 'Jatos') return
+    const button = document.createElement('button')
+    button.textContent = 'End'
+    button.style.display = 'block'
+    button.style.margin = '16px auto 0'
+    button.onclick = () => {
+      button.disabled = true
+      if (window.self !== window.top && typeof parent.onIframeComplete === 'function') {
+        parent.onIframeComplete(jatos.urlQueryParameters.frameId, jatos.studyId)
+      } else {
+        const base = jatos.urlBasePath ?? location.pathname.split('/publix/')[0] + '/'
+        location.href = base + 'jatos/' + jatos.studyId
+      }
+    }
+    container.append(button)
+  }
+</script>
+</body>
+</html>

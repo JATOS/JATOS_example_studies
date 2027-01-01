@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The orchard decision</title>
+  <script src="jatos.slim.min.js"></script>
+  <style>
+    * { box-sizing: border-box }
+    body { margin: 0; background: #edf3ee; color: #183c34; font: 18px/1.5 system-ui, sans-serif }
+    main { max-width: 720px; margin: 6vh auto; padding: 24px }
+    header { display: flex; align-items: center; gap: 14px; font-size: 15px; font-weight: bold; letter-spacing: .12em }
+    h1 { font: bold clamp(30px,5vw,46px)/1.1 Georgia,serif; margin: 24px 0 16px }
+    button { font: inherit; color: inherit; cursor: pointer; border-radius: 14px; padding: 16px 22px }
+    #start { background: #185b49; color: white; border: 0; font-weight: bold }
+    .plan { width: 100%; text-align: left; background: white; border: 2px solid #c7d9ce; margin: 7px 0 }
+    .plan strong { display: block; color: #176449; margin-bottom: 4px }
+    button:hover, button:focus-visible { outline: 3px solid #26775c; outline-offset: 2px }
+    @media (max-height: 600px) { main { margin: 0 auto; padding: 16px } body { font-size: 16px } }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <svg width="54" height="50" viewBox="0 0 54 50" aria-hidden="true">
+      <path d="M27 27V47M10 47H44" stroke="#815c38" stroke-width="4" stroke-linecap="round"/>
+      <circle cx="27" cy="15" r="15" fill="#418463"/>
+      <circle cx="16" cy="25" r="13" fill="#65a271"/>
+      <circle cx="37" cy="24" r="14" fill="#246249"/>
+      <g fill="#ffbf5b"><circle cx="15" cy="24" r="4"/><circle cx="29" cy="11" r="4"/><circle cx="39" cy="27" r="4"/></g>
+    </svg>
+    THE ORCHARD
+  </header>
+  <section id="screen" aria-live="polite">Connecting to JATOS…</section>
+</main>
+<script>
+  const screenBox = document.getElementById('screen')
+  const defaults = { trees: 600, shufflePlans: true }
+
+  if (!window.jatos?.onLoad) {
+    screenBox.textContent = 'Could not load jatos.slim.min.js. This study requires JATOS 4.0 or later. Check your version and connection.'
+  } else jatos.onLoad(() => {
+    jatos.addAbortButton({text: 'Withdraw', tooltip: 'Stop and discard this run', confirmText: 'Stop and discard this run?', style: 'color:#183c34;font-size:16px'})
+    const {trees, shufflePlans} = {...defaults, ...jatos.studyJsonInput}
+    if (!Number.isSafeInteger(trees) || trees < 6 || trees % 3 !== 0 || typeof shufflePlans !== 'boolean') {
+      screenBox.textContent = 'Check Study JSON Input. Use a multiple of 3 (at least 6) for trees and true or false for shufflePlans.'
+      return
+    }
+    screenBox.innerHTML = `
+      <h1>One decision</h1>
+      <p>Imagine you manage an orchard. You’ll choose between two plans to protect your trees. There is no correct answer.</p>
+      <p>Your choice and response time will be recorded. You can withdraw before choosing.</p>
+      <button id="start">Start</button>`
+    document.getElementById('start').onclick = async () => {
+      screenBox.textContent = 'Preparing your decision…'
+      try {
+        const frame = await assignFrame()
+        showPlans(frame, trees, shufflePlans)
+      } catch {
+        screenBox.textContent = 'Could not confirm your assignment. Please withdraw and contact the researcher.'
+      }
+    }
+  })
+
+  // Each pair starts with a coin flip. The next participant gets the other frame.
+  async function assignFrame() {
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const counts = jatos.batchSession.get('framing') || {gain: 0, loss: 0}
+      let frame
+      if (counts.gain === counts.loss) frame = Math.random() < 0.5 ? 'gain' : 'loss'
+      else frame = counts.gain < counts.loss ? 'gain' : 'loss'
+
+      const next = {...counts}
+      next[frame]++
+      try {
+        await jatos.batchSession.set('framing', next)
+        return frame
+      } catch (error) {
+        // Another start won the race. Read fresh counts instead of resending the old update.
+        if (!/Version mismatch|Concurrent update conflict/.test(String(error))) throw error
+        await new Promise(resolve => setTimeout(resolve, 50 + Math.random() * 150))
+      }
+    }
+    throw new Error('Too many simultaneous starts')
+  }
+
+  function showPlans(frame, trees, shufflePlans) {
+    const saved = trees / 3
+    const plans = frame === 'gain' ? {
+      sure: `${saved} trees will be saved.`,
+      risky: `There is a 1 in 3 chance all ${trees} trees will be saved and a 2 in 3 chance no trees will be saved.`
+    } : {
+      sure: `${trees - saved} trees will be lost.`,
+      risky: `There is a 1 in 3 chance no trees will be lost and a 2 in 3 chance all ${trees} trees will be lost.`
+    }
+    const order = ['sure', 'risky']
+    if (shufflePlans && Math.random() < 0.5) order.reverse()
+    screenBox.innerHTML = `
+      <h1>Which plan would you choose?</h1>
+      <p>A severe frost threatens ${trees} trees in your orchard. You can afford one of two equally costly plans. Experts predict these outcomes.</p>
+      <button class="plan"><strong>Plan A</strong>${plans[order[0]]}</button>
+      <button class="plan"><strong>Plan B</strong>${plans[order[1]]}</button>
+      <p>Select a plan to submit your choice.</p>`
+    const start = performance.now()
+    document.querySelectorAll('.plan').forEach((button, index) => {
+      button.onclick = async () => {
+        const choice = order[index]
+        const responseMs = Math.round(performance.now() - start)
+        screenBox.textContent = 'Saving…'
+        try {
+          await jatos.submitResultData({frame, trees, shufflePlans, order, choice, responseMs})
+          document.querySelector('[title="Stop and discard this run"]')?.remove()
+          await jatos.endStudyWithoutRedirect(true)
+          screenBox.innerHTML = `<h1>Thank you!</h1>
+            <p>Your choice was saved. Both plans save ${saved} trees on average. One plan guarantees that outcome, while the other involves risk.</p>
+            <p>This study compares choices when the same outcomes are described as trees saved or trees lost.</p>`
+          addEndButton(screenBox)
+        } catch {
+          screenBox.textContent = 'Saving could not be confirmed. Please contact the researcher.'
+        }
+      }
+    })
+  }
+
+  function addEndButton(container) {
+    if (jatos.workerType !== 'Jatos') return
+    const button = document.createElement('button')
+    button.textContent = 'End'
+    button.style.display = 'block'
+    button.style.margin = '16px auto 0'
+    button.onclick = () => {
+      button.disabled = true
+      if (window.self !== window.top && typeof parent.onIframeComplete === 'function') {
+        parent.onIframeComplete(jatos.urlQueryParameters.frameId, jatos.studyId)
+      } else {
+        const base = jatos.urlBasePath ?? location.pathname.split('/publix/')[0] + '/'
+        location.href = base + 'jatos/' + jatos.studyId
+      }
+    }
+    container.append(button)
+  }
+</script>
+</body>
+</html>

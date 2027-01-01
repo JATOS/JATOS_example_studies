@@ -1,0 +1,74 @@
+{
+  "version": "3",
+  "data": {
+    "uuid": "874bc802-8d95-4bac-94c9-8109024b913a",
+    "title": "Adaptive Memory Training",
+    "description": "# Adaptive Memory Training\n\n**Requires JATOS 4.0 or later.** Recall digit sequences. JATOS selects shorter or longer practice based on baseline accuracy and returns both routes to a common final test.\n\n## Try it\nClick **Run** on the study page. Memorize each sequence and type it in order. Get both baseline sequences right to reach **2 correct — Challenge** (one extra digit). Miss either to reach **0–1 correct — Guided Practice** (one fewer digit). Both routes end with two fresh sequences at the original length. Each block gives feedback.\n\n## How it works\nKeep Baseline first, component titles unchanged and linear flow off. In baseline.html the score chooses the next title. Both guided.html and challenge.html jump to final.html. The Study Session carries settings, route and baseline score. Shared trial logic and JATOS calls are in common.js. Defaults are 5 digits and 2500 ms per sequence. Use whole numbers for digits (3–8) and displayMs (500–10000).\n\n## Results\nJoin the three visited components by JATOS study result ID. Each saves sequence length, duration, both digit strings and answers, and number exactly correct (0–2). The final result also includes the baseline score and practice level. The two routes start at different performance levels. This short demonstration cannot establish training benefits.\n\nInspired by Miller (1956), [The magical number seven, plus or minus two](https://doi.org/10.1037/h0043158).\n\n## Example Study JSON Input\n```json\n{\"digits\": 4, \"displayMs\": 1500}\n```\n\nJATOS team · [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0.txt).",
+    "groupStudy": false,
+    "groupSessionWriteScope": "SHARED",
+    "linearStudy": false,
+    "allowPreview": false,
+    "dirName": "adaptive-memory-training",
+    "comments": null,
+    "studyInput": "{\"digits\":5,\"displayMs\":2500}",
+    "endRedirectUrl": null,
+    "studyEntryMsg": null,
+    "componentList": [
+      {
+        "uuid": "9eea8ad1-a3f7-4d2b-b5d6-4b1c62094f58",
+        "title": "Baseline",
+        "htmlFilePath": "baseline.html",
+        "reloadable": false,
+        "active": true,
+        "comments": null,
+        "componentInput": null
+      },
+      {
+        "uuid": "be8fcb85-1c42-46fd-b5ec-df908ec4012f",
+        "title": "0–1 correct — Guided Practice",
+        "htmlFilePath": "guided.html",
+        "reloadable": false,
+        "active": true,
+        "comments": null,
+        "componentInput": null
+      },
+      {
+        "uuid": "0ee1c2f9-731d-42c2-ace2-ca23f62265df",
+        "title": "2 correct — Challenge",
+        "htmlFilePath": "challenge.html",
+        "reloadable": false,
+        "active": true,
+        "comments": null,
+        "componentInput": null
+      },
+      {
+        "uuid": "7f827eec-8b73-4b11-9110-d2d179abdf2c",
+        "title": "Final Test",
+        "htmlFilePath": "final.html",
+        "reloadable": false,
+        "active": true,
+        "comments": null,
+        "componentInput": null
+      }
+    ],
+    "batchList": [
+      {
+        "uuid": "7586e70f-32c8-4403-9e6c-a35c49faa759",
+        "title": "Default",
+        "active": true,
+        "maxActiveMembers": null,
+        "maxTotalMembers": null,
+        "maxTotalWorkers": null,
+        "comments": null,
+        "batchInput": null,
+        "allowedWorkerTypes": [
+          "GeneralMultiple",
+          "PersonalMultiple",
+          "Jatos",
+          "PersonalSingle"
+        ]
+      }
+    ],
+    "config": {}
+  }
+}

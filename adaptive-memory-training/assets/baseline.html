@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Baseline</title>
+  <script src="jatos.slim.min.js"></script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>Connecting to JATOS…</main>
+<script src="common.js"></script>
+<script>
+  start(session => {
+    const {digits = 5, displayMs = 2500} = jatos.studyJsonInput || {}
+    if (!Number.isInteger(digits) || digits < 3 || digits > 8 ||
+        !Number.isInteger(displayMs) || displayMs < 500 || displayMs > 10000) {
+      main.textContent = 'Check digits (3–8) and displayMs (500–10000) in Study JSON Input.'
+      return
+    }
+    session.digits = digits
+    session.displayMs = displayMs
+    block('Baseline', digits, 'Memorize the digits in order without taking notes. For example, enter 047 for 0 4 7. Your first two answers determine your practice level.', result => {
+      session.before = result.correct
+      session.level = result.correct === 2 ? 'Challenge' : 'Guided Practice'
+      const next = result.correct === 2 ? '2 correct — Challenge' : '0–1 correct — Guided Practice'
+      goTo(next, {...result, next})
+    })
+  })
+</script>
+</body>
+</html>

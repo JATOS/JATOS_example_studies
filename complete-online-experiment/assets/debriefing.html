@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Feedback and Debriefing</title>
+  <script src="jatos.slim.min.js"></script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>Connecting to JATOS…</main>
+<script src="common.js"></script>
+<script>
+  start(session => {
+    // Use the Study Session to personalize the debriefing.
+    const {condition, score} = session
+    finish({condition, score}, `
+      <p>You recalled ${score} of 9 digits in the correct position.</p>
+      <p>You saw the ${condition} format. We randomly showed either three groups of three digits or one continuous string to explore whether spacing helps recall.</p>
+      <p>We compare scores across participants. One score alone cannot tell us whether spacing helped.</p>`)
+  })
+
+  async function finish(result, message) {
+    main.textContent = 'Saving…'
+    try {
+      await jatos.submitResultData(result)
+      document.querySelector('[title="Stop and discard this run"]')?.remove()
+      await jatos.endStudyWithoutRedirect(true)
+      page('Thank you!', message)
+      if (jatos.workerType === 'Jatos') {
+        const end = document.createElement('button')
+        end.textContent = 'End'
+        end.onclick = () => {
+          end.disabled = true
+          // Let the Run menu return to the study page after all panels finish.
+          if (window.self !== window.top && typeof parent.onIframeComplete === 'function') {
+            parent.onIframeComplete(jatos.urlQueryParameters.frameId, jatos.studyId)
+          } else {
+            window.location.href = `${jatos.urlBasePath}jatos/${jatos.studyId}`
+          }
+        }
+        main.querySelector('article').append(end)
+      }
+    } catch { error() }
+  }
+</script>
+</body>
+</html>

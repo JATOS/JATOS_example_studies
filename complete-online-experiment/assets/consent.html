@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Consent and Assignment</title>
+  <script src="jatos.slim.min.js"></script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>Connecting to JATOS…</main>
+<script src="common.js"></script>
+<script>
+  start(session => {
+    const {displayMs = 4000} = jatos.studyJsonInput || {}
+    // Only assign a condition after consent.
+    if (!Number.isInteger(displayMs) || displayMs < 500 || displayMs > 15000) {
+      main.textContent = 'Set displayMs to an integer from 500 to 15000.'
+      return
+    }
+    page('A minute of memory', `
+      <p>In this demonstration you’ll remember nine digits and answer one question about your strategy.</p>
+      <p>We save your consent, randomly assigned display format, digits, answer and strategy in JATOS.</p>
+      <p>Participation is voluntary. Use Withdraw before submitting your strategy to discard this run.</p>
+      <button>I agree</button> <button id="decline">Decline</button>`)
+    main.querySelector('#decline').onclick = () => jatos.abortStudy('Declined')
+    main.querySelector('button').onclick = () => {
+      session.condition = Math.random() < 0.5 ? 'grouped' : 'continuous'
+      next({consent: true, condition: session.condition})
+    }
+  })
+</script>
+</body>
+</html>

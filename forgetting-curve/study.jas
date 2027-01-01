@@ -1,0 +1,45 @@
+{
+  "version": "3",
+  "data": {
+    "uuid": "98433bdf-b501-4b0c-95ff-75ff4ff6b8dc",
+    "title": "The Forgetting Curve",
+    "description": "# The Forgetting Curve\n\n**Requires JATOS 4.0 or later.** How many word pairs can you recall immediately and after two delays?\n\n## Try three visits\n1. Open **Study Links** and create one **Personal Multiple** link per participant. Keep each link private. The regular **Run** button only shows setup instructions.\n2. Open a link, learn six word pairs and type each partner from memory. Leave a field blank to skip. After **Save visit**, wait for confirmation and close the tab.\n3. Reopen the same link after at least 30 seconds for visit 2 and again at least 60 seconds after completing visit 2 for visit 3. Both follow-ups test recall without showing the answers. Early arrivals can click **Check again**.\n\n## How return visits work\nJATOS supplies the same worker ID each time a participant opens their link, even in a different browser. The Batch Session stores completed visits, the end of learning and the next eligible time under `memory_123` for worker `123`. Other participants can access this shared state. Keep names, private links, answers and scores out of it.\n\nUse one tab per link. Anyone with the link can continue that participant’s study. Participants can withdraw until **Save visit**. Earlier visits remain. Use a new link to start over.\n\n## Interrupted saves\nAn upload failure offers **Retry save** in the same tab. This replaces the same component result. Updating the Batch Session and finishing the run are separate steps. If either fails, ask the participant to pause. Compare their finished runs with the completed visit count in the Batch Session. If they agree, resume with the same link. If progress is ahead, flag the incomplete series and use a new link for a fresh series. Do not reset the shared batch.\n\n## Edit\nUse this shorter example in Study JSON Input:\n\n```json\n{\"waitSeconds\":[5,8]}\n```\n\nSet two minimum waits in whole seconds (1–31536000 each), measured from the preceding submission. For visits one day and one week after learning, use 86400 and 518400 as approximate gaps. Arrange reminders separately. Edit pairs in assets/index.html before collecting data. Keep settings, pairs and batch unchanged during the study.\n\n## Results\nUse finished runs only. Join by JATOS worker ID within the batch and sort by visit. Plot correct / total against elapsedSeconds since the end of learning. Each trial saves cue, target, response, correct and rtMs. Scoring ignores case and surrounding spaces. Blanks count as errors.\n\nTiming uses the participant’s device clock. Repeated recall itself can strengthen memory. This short demonstration illustrates longitudinal data collection and does not estimate a pure forgetting rate.\n\n## Reference and license\nInspired by Hermann Ebbinghaus (1885), *Über das Gedächtnis*. This is an original paired-associate activity.\n\nJATOS team · [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0.txt)",
+    "groupStudy": false,
+    "groupSessionWriteScope": "SHARED",
+    "linearStudy": true,
+    "allowPreview": false,
+    "dirName": "forgetting-curve",
+    "comments": null,
+    "studyInput": "{\"waitSeconds\":[30,60]}",
+    "endRedirectUrl": null,
+    "studyEntryMsg": null,
+    "componentList": [
+      {
+        "uuid": "af4d860c-3ed8-4b8c-87de-638c5a327a81",
+        "title": "The Forgetting Curve",
+        "htmlFilePath": "index.html",
+        "reloadable": false,
+        "active": true,
+        "comments": null,
+        "componentInput": null
+      }
+    ],
+    "batchList": [
+      {
+        "uuid": "1083abce-9d1e-47fb-9280-484d831df3e6",
+        "title": "Default",
+        "active": true,
+        "maxActiveMembers": null,
+        "maxTotalMembers": null,
+        "maxTotalWorkers": null,
+        "comments": null,
+        "batchInput": null,
+        "allowedWorkerTypes": [
+          "PersonalMultiple",
+          "Jatos"
+        ]
+      }
+    ],
+    "config": {}
+  }
+}

@@ -68,7 +68,7 @@
     }
     // Concurrent moves append to one list. JATOS orders them for the whole group.
     jatos.groupSessionVersioning = false
-    jatos.addAbortButton({text:'Withdraw', confirmText:'Stop and discard this run?'})
+    jatos.addAbortButton({text:'Withdraw', tooltip: 'Stop and discard this run', confirmText:'Stop and discard this run?'})
     screenBox.innerHTML = `<h1>Four players, one maze</h1>
       <p>Guide the orange circle to the green diamond. Each player controls one direction.</p>
       <p>Click your button or press your arrow key once per step. Move whenever your direction is needed. There are no turns.</p>
@@ -177,12 +177,32 @@
         groupId:jatos.groupResultId, memberId:jatos.groupMemberId, participant:seat + 1,
         direction:direction.name, round:1, maxMoves, showTrail, solved, elapsedMs, moves,
       })
+      document.querySelector('[title="Stop and discard this run"]')?.remove()
       await jatos.endStudyWithoutRedirect(true)
       statusLine.textContent = 'Team maze'
       screenBox.textContent = 'Task complete. Thank you! You can close this tab.'
+      addEndButton(screenBox)
     } catch {
       screenBox.textContent = 'Saving could not be confirmed. Please contact the researcher.'
     }
+  }
+
+  function addEndButton(container) {
+    if (jatos.workerType !== 'Jatos') return
+    const button = document.createElement('button')
+    button.textContent = 'End'
+    button.style.display = 'block'
+    button.style.margin = '16px auto 0'
+    button.onclick = () => {
+      button.disabled = true
+      if (window.self !== window.top && typeof parent.onIframeComplete === 'function') {
+        parent.onIframeComplete(jatos.urlQueryParameters.frameId, jatos.studyId)
+      } else {
+        const base = jatos.urlBasePath ?? location.pathname.split('/publix/')[0] + '/'
+        location.href = base + 'jatos/' + jatos.studyId
+      }
+    }
+    container.append(button)
   }
 </script>
 </body>

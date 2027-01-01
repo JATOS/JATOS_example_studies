@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Learn (lab.js)</title>
+  <script src="jatos.slim.min.js"></script>
+  <script src="lab.js"></script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main data-labjs-section="main">Connecting to JATOS…</main>
+<script src="common.js"></script>
+<script>
+  start(session => {
+    const {wordMs = 1200} = jatos.studyJsonInput || {}
+    // lab.js presents four words. Save their identities for the next component.
+    if (!Number.isInteger(wordMs) || wordMs < 200 || wordMs > 5000) {
+      main.textContent = 'Set wordMs to an integer from 200 to 5000.'
+      return
+    }
+    page('Remember four words', `
+      <p>Four words will appear one at a time. Try to remember them without taking notes.</p>
+      <p class="example">Later, press <kbd>F</kbd> for a word you saw or <kbd>J</kbd> for a new word.</p>
+      <button>Start</button>`)
+    main.querySelector('button').onclick = () => {
+      const pool = [...words]
+      session.learned = []
+      while (session.learned.length < 4) {
+        const index = Math.floor(Math.random() * pool.length)
+        session.learned.push(pool.splice(index, 1)[0])
+      }
+      const list = new lab.flow.Sequence({
+        content: session.learned.map(word => new lab.html.Screen({
+          content: `<article class="target">${word}</article>`, timeout: wordMs
+        }))
+      })
+      list.on('end', () => next({learned: session.learned, wordMs}))
+      list.run()
+    }
+  })
+</script>
+</body>
+</html>

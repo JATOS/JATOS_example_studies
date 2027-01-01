@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>0–1 correct — Guided Practice</title>
+  <script src="jatos.slim.min.js"></script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>Connecting to JATOS…</main>
+<script src="common.js"></script>
+<script>
+  start(session => {
+    block('Guided Practice', session.digits - 1, 'Try a shorter sequence. Repeat the digits silently in order.', result => {
+      goTo('Final Test', result)
+    })
+  })
+</script>
+</body>
+</html>

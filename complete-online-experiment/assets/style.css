@@ -1,0 +1,13 @@
+* { box-sizing: border-box }
+body { margin: 0; background: #f0f8f6; color: #172e4b; font: 19px/1.5 system-ui, sans-serif }
+main { min-height: 100vh; display: grid; place-items: center; outline: none }
+article { width: min(620px, 92vw); margin: 50px auto }
+small { color: #087669; font-weight: bold; letter-spacing: .12em }
+h1 { font-size: clamp(32px, 5vw, 46px); line-height: 1.15; margin: 12px 0 }
+.example { padding: 20px; background: white; border-radius: 16px; text-align: center }
+.target { font: bold 56px Arial, sans-serif; text-align: center }
+button { font: inherit; font-weight: bold; background: #087669; color: white; border: 0; padding: 13px 22px; border-radius: 10px; cursor: pointer }
+button:hover { background: #193575 }
+input, select { font: inherit; padding: 10px; max-width: 100%; margin-bottom: 20px }
+button + button { background: #526379 }
+.target { font-size: clamp(26px, 6vw, 46px); font-variant-numeric: tabular-nums }

@@ -1,0 +1,65 @@
+{
+  "version": "3",
+  "data": {
+    "uuid": "dee86cef-79c7-486e-908e-18f05e223314",
+    "title": "Task Order Effects",
+    "description": "# Task Order Effects\n\n**Requires JATOS 4.0 or later and a physical keyboard.** Does doing one attention task first change performance on the other?\n\n## Try it\nClick **Run** on the study page. For a side-by-side demo in a fresh batch, use **Run 2x1** from the dropdown next to **Run**. Click **Start** in both panels. One starts with Stroop, the other with Flanker. Play one panel at a time so it has keyboard focus.\n\nFor Stroop, press R for red ink or B for blue ink. For Flanker, press the left or right arrow key for the middle arrow. Each task has four practice trials with feedback. Press Space to start the scored trials.\n\n## How assignment works\nThe Assignment component randomly chooses the first order in each pair of starts. The next start gets the reverse order. Only counts of first tasks are shared in the Batch Session under `firstTask`. Withdrawals and repeat starts still count. Use a fresh batch and Personal Single links for data collection.\n\nThe Study Session carries the order and settings through both tasks. Edit assignment.html for assignment, stroop.html and flanker.html for the two tasks, and task.js for shared trial logic. Keep Assignment first, keep the component titles unchanged and leave linear study flow off so JATOS can run Flanker before Stroop.\n\n## Edit\nExample Study JSON Input:\n\n```json\n{\"sets\":1,\"fixationMs\":200,\"responseMs\":2000}\n```\n\nEach set has four shuffled trials per task, one for each combination of response and congruency. Defaults are 2 sets, 350 ms fixation and 2500 ms to respond. Use whole numbers for sets (1–50), fixationMs (100–3000) and responseMs (300–10000).\n\n## Results\nJoin the three component results by JATOS study result ID. Assignment saves order and settings. Each task saves its name, position, order, accuracy and trials. Accuracy is the fraction correct excluding practice. Misses count as errors and have null response and rtMs.\n\nFor each task separately, compare accuracy and median correct response time in position 1 versus 2, excluding practice. The short demo illustrates counterbalancing. It cannot separate practice, fatigue and carryover effects.\n\n## References and license\nAdapted from Stroop (1935), [Studies of interference in serial verbal reactions](https://doi.org/10.1037/h0054651), and Eriksen and Eriksen (1974), [Effects of noise letters upon the identification of a target letter in a nonsearch task](https://doi.org/10.3758/BF03203267).\n\nJATOS team · [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0.txt). Bundled jsPsych 8 and dependency licenses are in the study assets.",
+    "groupStudy": false,
+    "groupSessionWriteScope": "SHARED",
+    "linearStudy": false,
+    "allowPreview": false,
+    "dirName": "task-order-effects",
+    "comments": null,
+    "studyInput": "{\"sets\":2,\"fixationMs\":350,\"responseMs\":2500}",
+    "endRedirectUrl": null,
+    "studyEntryMsg": null,
+    "componentList": [
+      {
+        "uuid": "5e07f4a7-410b-4f82-b99f-04864e86e196",
+        "title": "Assignment",
+        "htmlFilePath": "assignment.html",
+        "reloadable": false,
+        "active": true,
+        "comments": null,
+        "componentInput": null
+      },
+      {
+        "uuid": "2f1355ab-25bd-4923-9582-1755c9384345",
+        "title": "Stroop",
+        "htmlFilePath": "stroop.html",
+        "reloadable": false,
+        "active": true,
+        "comments": null,
+        "componentInput": null
+      },
+      {
+        "uuid": "7a7853de-3781-47bf-8b1b-148ed138b377",
+        "title": "Flanker",
+        "htmlFilePath": "flanker.html",
+        "reloadable": false,
+        "active": true,
+        "comments": null,
+        "componentInput": null
+      }
+    ],
+    "batchList": [
+      {
+        "uuid": "18b85cd2-1fc4-4067-8077-d7df7211194f",
+        "title": "Default",
+        "active": true,
+        "maxActiveMembers": null,
+        "maxTotalMembers": null,
+        "maxTotalWorkers": null,
+        "comments": null,
+        "batchInput": null,
+        "allowedWorkerTypes": [
+          "GeneralMultiple",
+          "PersonalMultiple",
+          "Jatos",
+          "PersonalSingle"
+        ]
+      }
+    ],
+    "config": {}
+  }
+}

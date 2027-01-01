@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Recognize (jsPsych 8)</title>
+  <script src="jatos.slim.min.js"></script>
+  <script src="jspsych.js"></script>
+  <script src="keyboard.js"></script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>Connecting to JATOS…</main>
+<script src="common.js"></script>
+<script>
+  start(session => {
+    // jsPsych measures recognition and response time for all eight words.
+    const experiment = initJsPsych({display_element: main})
+    const trials = []
+    page('Have you seen it?', `
+      <p class="example"><kbd>F</kbd> Seen before &nbsp; <kbd>J</kbd> New</p>
+      <p>Decide for each of the eight words. Guess if you are unsure.</p>
+      <button>Begin test</button>`)
+    main.querySelector('button').onclick = async () => {
+      const timeline = experiment.randomization.shuffle(words).map(word => ({
+        type: jsPsychHtmlKeyboardResponse,
+        stimulus: `<article><p class="target">${word}</p><kbd>F</kbd> Seen before &nbsp; <kbd>J</kbd> New</article>`,
+        choices: ['f', 'j'],
+        on_finish(data) {
+          const old = session.learned.includes(word)
+          trials.push({word, old, response: data.response, rtMs: data.rt,
+            correct: old === (data.response === 'f')})
+        }
+      }))
+      await experiment.run(timeline)
+      session.score = trials.filter(trial => trial.correct).length
+      next({trials, score: session.score})
+    }
+  })
+</script>
+</body>
+</html>

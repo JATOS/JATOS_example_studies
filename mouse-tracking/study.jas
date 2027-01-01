@@ -1,0 +1,47 @@
+{
+  "version": "3",
+  "data": {
+    "uuid": "382782df-e8b1-4cdb-9d61-77ac6fcd77c1",
+    "title": "Mouse Tracking",
+    "description": "# Mouse Tracking\n\n**Requires JATOS 4.0 or later.** Classify numbers as smaller or larger than five. JATOS saves each cursor path as soon as the participant chooses.\n\n## Try it\nClick **Run** on the study page. Use a desktop mouse or trackpad. Click Begin, then Start and choose the correct side. Keep the window size fixed. Each set presents 1–9 except 5 once in random order. The default is one set. Set sets to a whole number from 1 to 10.\n\n## Results\nAfter each attempt, index.html waits for jatos.appendResultData to save one JSON line before continuing. Inspect the result during a run or split the downloaded component data at line breaks. Each line contains the trial number, stimulus, left or right choice, correctness, response time (rtMs), board width and height, and path. Each point has elapsed ms from number presentation and x and y in CSS pixels from the board’s top left. Completed attempts include both clicks. A resize, hidden tab or 30-second timeout ends the attempt. The participant repeats the same number. Keep rows with null interruption for scoring. Interrupted rows have an interruption reason and null choice, correct and rtMs. Use trial and attempt together to identify each path. Repeated exposure may affect response times. Movement points are recorded at most once every 16 ms. Points can fall outside the board.\n\nCompare correct response times and trajectories for numbers near and far from five. Device and browser differences affect sampling. Check trial counts before analyzing interrupted runs. Withdrawal discards the run.\n\nFor background see Freeman and Ambady (2010), [MouseTracker](https://doi.org/10.3758/BRM.42.1.226). Edit assets/index.html.\n\n## Example Study JSON Input\n```json\n{\"sets\": 2}\n```\n\nJATOS team · [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0.txt).",
+    "groupStudy": false,
+    "groupSessionWriteScope": "SHARED",
+    "linearStudy": true,
+    "allowPreview": false,
+    "dirName": "mouse-tracking",
+    "comments": null,
+    "studyInput": "{\"sets\":1}",
+    "endRedirectUrl": null,
+    "studyEntryMsg": null,
+    "componentList": [
+      {
+        "uuid": "ce1e9502-cf92-425f-a4eb-364f950c142d",
+        "title": "Mouse Tracking",
+        "htmlFilePath": "index.html",
+        "reloadable": false,
+        "active": true,
+        "comments": null,
+        "componentInput": null
+      }
+    ],
+    "batchList": [
+      {
+        "uuid": "912359b5-8d2d-4935-9fa0-577565c93c0b",
+        "title": "Default",
+        "active": true,
+        "maxActiveMembers": null,
+        "maxTotalMembers": null,
+        "maxTotalWorkers": null,
+        "comments": null,
+        "batchInput": null,
+        "allowedWorkerTypes": [
+          "GeneralMultiple",
+          "PersonalMultiple",
+          "Jatos",
+          "PersonalSingle"
+        ]
+      }
+    ],
+    "config": {}
+  }
+}

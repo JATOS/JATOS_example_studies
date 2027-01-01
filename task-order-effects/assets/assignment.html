@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Assignment</title>
+  <script src="jatos.slim.min.js"></script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>Connecting to JATOS…</main>
+<script src="common.js"></script>
+<script>
+  const defaults = {sets: 2, fixationMs: 350, responseMs: 2500}
+  start(showWelcome)
+
+  function showWelcome() {
+    const settings = {...defaults, ...jatos.studyJsonInput}
+    const {sets, fixationMs, responseMs} = settings
+    if (![sets, fixationMs, responseMs].every(Number.isInteger) ||
+        sets < 1 || sets > 50 || fixationMs < 100 || fixationMs > 3000 || responseMs < 300 || responseMs > 10000) {
+      main.textContent = 'Check Study JSON Input. See the study description for allowed values.'
+      return
+    }
+    main.innerHTML = `<article>
+      <small>ATTENTION TASKS</small><h1>Colors and arrows</h1>
+      <p>You’ll complete two short tasks using a physical keyboard. Each starts with four practice trials, followed by ${4 * sets} scored trials.</p>
+      <p>Respond as quickly and accurately as you can. We’ll record your answers and response times.</p>
+      <button>Start</button></article>`
+    main.querySelector('button').onclick = async () => {
+      main.textContent = 'Preparing the first task…'
+      try {
+        const order = await assignOrder()
+        // JATOS carries this participant's Study Session to the next component.
+        jatos.studySessionData.order = order
+        jatos.studySessionData.settings = settings
+        await jatos.submitResultData({order, settings})
+        jatos.startComponentByTitle(order[0], null, sessionError)
+      } catch {
+        sessionError()
+      }
+    }
+  }
+
+  // Batch Session: flip a coin for the first start in each pair, then reverse the order.
+  async function assignOrder() {
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const counts = jatos.batchSession.get('firstTask') || {Stroop: 0, Flanker: 0}
+      const stroopFirst = counts.Stroop === counts.Flanker
+        ? Math.random() < 0.5 : counts.Stroop < counts.Flanker
+      const order = stroopFirst ? ['Stroop', 'Flanker'] : ['Flanker', 'Stroop']
+      counts[order[0]]++
+      try {
+        await jatos.batchSession.set('firstTask', counts)
+        return order
+      } catch (error) {
+        // If another participant started at the same time, recalculate with fresh counts.
+        if (!/Version mismatch|Concurrent update conflict/.test(String(error))) throw error
+        await new Promise(resolve => setTimeout(resolve, 50 + Math.random() * 150))
+      }
+    }
+    throw new Error('Too many simultaneous starts')
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,47 @@
+{
+  "version": "3",
+  "data": {
+    "uuid": "bdf5c796-7d52-4a3a-973a-0a90ae327165",
+    "title": "Picture Naming",
+    "description": "# Picture Naming\n\n**Requires JATOS 4.0 or later with result file uploads enabled.** Use HTTPS or localhost and a browser with microphone and MediaRecorder support.\n\n## Try it\nClick **Run**, enable the microphone and allow the browser to use it. Click **Start** and name each picture aloud. The three pictures appear automatically. Listen to the clips, then click **Save recordings**. Withdraw before saving to discard the clips.\n\nUse a quiet room. A voice can identify a participant. Explain the recording, access and retention arrangements and obtain consent before collecting research data.\n\n## Edit\nExample Study JSON Input:\n\n```json\n{\"recordSeconds\":2}\n```\n\nChoose 1–15 whole seconds per picture (default 3). Edit the pictures list in assets/index.html and place replacement images in assets. The demo presents the same three pictures in a fixed order.\n\n## Results\nDownload the result files for each component result. The browser records one clip per picture. jatos.uploadResultFile saves each clip as WebM (.webm), Ogg (.ogg) or MP4 audio (.m4a), depending on browser support. Match each filename to its picture using the trials array in the JSON result. It also includes the media type and file size.\n\nListen to the clips to score naming accuracy. The recording window includes silence and browser timing can vary. This demo does not detect speech onset.\n\n## Reference and license\nInspired by Snodgrass and Vanderwart (1980), [A standardized set of 260 pictures](https://doi.org/10.1037/0278-7393.6.2.174). The three original illustrations are unnormed teaching examples.\n\nJATOS team · [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0.txt)",
+    "groupStudy": false,
+    "groupSessionWriteScope": "SHARED",
+    "linearStudy": true,
+    "allowPreview": false,
+    "dirName": "picture-naming",
+    "comments": null,
+    "studyInput": "{\"recordSeconds\":3}",
+    "endRedirectUrl": null,
+    "studyEntryMsg": null,
+    "componentList": [
+      {
+        "uuid": "833af118-41bc-4915-a6bd-a23773c88939",
+        "title": "Picture Naming",
+        "htmlFilePath": "index.html",
+        "reloadable": false,
+        "active": true,
+        "comments": null,
+        "componentInput": null
+      }
+    ],
+    "batchList": [
+      {
+        "uuid": "4359338e-4478-4051-a6fc-587fe681488f",
+        "title": "Default",
+        "active": true,
+        "maxActiveMembers": null,
+        "maxTotalMembers": null,
+        "maxTotalWorkers": null,
+        "comments": null,
+        "batchInput": null,
+        "allowedWorkerTypes": [
+          "GeneralMultiple",
+          "PersonalMultiple",
+          "Jatos",
+          "PersonalSingle"
+        ]
+      }
+    ],
+    "config": {}
+  }
+}

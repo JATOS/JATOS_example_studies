@@ -56,7 +56,7 @@
       screenBox.textContent = 'Check Study JSON Input against the study description.'
       return
     }
-    jatos.addAbortButton({text:'Withdraw', confirmText:'Stop and discard this run?', style:'color:white;text-shadow:none;opacity:0.9;font-size:16px'})
+    jatos.addAbortButton({text:'Withdraw', tooltip: 'Stop and discard this run', confirmText:'Stop and discard this run?', style:'color:white;text-shadow:none;opacity:0.9;font-size:16px'})
     screenBox.innerHTML = `<h1>Find a way out</h1>
       <p>Get as many people out as possible in ${durationSeconds} seconds. Choose A, B or C to start walking. The buttons show travel times from the junction. Your marker has a white ring.</p>
       <p>One exit is blocked. ${informedPlayers ? 'Selected players know which one.' : 'Nobody knows which one.'} If anyone reaches it, everyone gets a warning. Choose another exit to return through the junction.</p>
@@ -346,12 +346,32 @@
           blocked:board.blocked, escapedVia:p.outAt ? p.corridor : null, escapedAt:p.outAt,
           teamEvacuated:board.evacuated, events
         })
+        document.querySelector('[title="Stop and discard this run"]')?.remove()
         await jatos.endStudyWithoutRedirect(true)
         screenBox.textContent = 'Task complete. Thank you! You can close this tab.'
+        addEndButton(screenBox)
       } catch {
         screenBox.textContent = 'Saving could not be confirmed. Please contact the researcher.'
       }
     }
+  }
+
+  function addEndButton(container) {
+    if (jatos.workerType !== 'Jatos') return
+    const button = document.createElement('button')
+    button.textContent = 'End'
+    button.style.display = 'block'
+    button.style.margin = '16px auto 0'
+    button.onclick = () => {
+      button.disabled = true
+      if (window.self !== window.top && typeof parent.onIframeComplete === 'function') {
+        parent.onIframeComplete(jatos.urlQueryParameters.frameId, jatos.studyId)
+      } else {
+        const base = jatos.urlBasePath ?? location.pathname.split('/publix/')[0] + '/'
+        location.href = base + 'jatos/' + jatos.studyId
+      }
+    }
+    container.append(button)
   }
 </script>
 </body>

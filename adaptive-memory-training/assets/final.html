@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Final Test</title>
+  <script src="jatos.slim.min.js"></script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>Connecting to JATOS…</main>
+<script src="common.js"></script>
+<script>
+  start(session => {
+    block('Final Test', session.digits, 'Return to the original length with two new sequences.', result => {
+      finish({...result, before: session.before, level: session.level}, `
+        <p>You recalled ${session.before} of 2 sequences before practice and ${result.correct} of 2 afterwards.</p>
+        <p>Your practice level was ${session.level}. Two short tests cannot establish a training effect.</p>`)
+    })
+  })
+</script>
+</body>
+</html>

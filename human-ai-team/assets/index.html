@@ -77,7 +77,7 @@
       stage.textContent = 'Set messagesPerPerson to a whole number from 1 to 5.'
       return
     }
-    jatos.addAbortButton({text:'Withdraw', confirmText:'Stop and discard this run?'})
+    jatos.addAbortButton({text:'Withdraw', tooltip: 'Stop and discard this run', confirmText:'Stop and discard this run?'})
     stage.innerHTML = `<p>First, choose privately. Then discuss the candidates with two other
       participants. An AI teammate will review the discussion and suggest a candidate.
       Check its reasoning before voting again. The AI can make mistakes.</p>
@@ -267,13 +267,33 @@ Discussion: ${JSON.stringify(messages())}`
         messages:messages(), messagesPerPerson:minimum,
         requestedModel:model, advice:session().get('advice'),
       })
+      document.querySelector('[title="Stop and discard this run"]')?.remove()
       await jatos.endStudyWithoutRedirect(true)
       byId('brief').hidden = true
       byId('title').textContent = 'Task complete'
       stage.textContent = 'Thank you! You can close this tab.'
+      addEndButton(stage)
     } catch {
       stage.textContent = 'Saving could not be confirmed. Please contact the researcher.'
     }
+  }
+
+  function addEndButton(container) {
+    if (jatos.workerType !== 'Jatos') return
+    const button = document.createElement('button')
+    button.textContent = 'End'
+    button.style.display = 'block'
+    button.style.margin = '16px auto 0'
+    button.onclick = () => {
+      button.disabled = true
+      if (window.self !== window.top && typeof parent.onIframeComplete === 'function') {
+        parent.onIframeComplete(jatos.urlQueryParameters.frameId, jatos.studyId)
+      } else {
+        const base = jatos.urlBasePath ?? location.pathname.split('/publix/')[0] + '/'
+        location.href = base + 'jatos/' + jatos.studyId
+      }
+    }
+    container.append(button)
   }
 </script>
 </body>

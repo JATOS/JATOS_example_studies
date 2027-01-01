@@ -1,0 +1,47 @@
+{
+  "version": "3",
+  "data": {
+    "uuid": "f4c68b03-4cf5-41b1-ba15-c63eddfb12b4",
+    "title": "Framing Effect",
+    "description": "# Framing Effect\n\n**Requires JATOS 4.0 or later.** Does describing the same choice as trees saved or trees lost change willingness to take a risk?\n\n## Try it\nUse the dropdown next to **Run** and choose **Run 2x2** in a fresh batch. Click **Start** in all four panels. Two should describe trees saved and two trees lost. Choose a plan in each panel to save the responses and see the explanation. For a single participant, click **Run**.\n\n## How assignment works\nEach participant sees one frame. In each pair of starts the first frame is random and the second is the opposite. The Batch Session stores only the gain and loss counts under `framing`. JATOS checks the session version so simultaneous starts cannot overwrite each other. A rejected version update triggers a fresh calculation.\n\nCounts include withdrawals after Start and repeat visits. Completed samples can therefore differ in size. Use a new batch for data collection, give each participant a **Personal Single** link and keep settings constant. Avoid testing in the live batch.\n\n## Edit\nExample Study JSON Input:\n\n```json\n{\"trees\":300,\"shufflePlans\":false}\n```\n\nUse a whole number of trees divisible by three (at least six). By default the study uses 600 trees and randomizes plan order independently of the frame. Set shufflePlans to false to put the sure plan first. Edit assets/index.html for wording and assignment logic.\n\n## Results\nCompare the proportion choosing **risky** in each frame. Both plans save one third of the trees on average. There is no correct response. Results include frame, trees, shufflePlans, order (A then B), choice (sure or risky) and responseMs from display to choice. This single hypothetical decision is a teaching example.\n\n## Reference and license\nOriginal orchard scenario inspired by Tversky and Kahneman (1981), [The framing of decisions and the psychology of choice](https://doi.org/10.1126/science.7455683).\n\nJATOS team · [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0.txt)",
+    "groupStudy": false,
+    "groupSessionWriteScope": "SHARED",
+    "linearStudy": true,
+    "allowPreview": false,
+    "dirName": "framing-effect",
+    "comments": null,
+    "studyInput": "{\"trees\":600,\"shufflePlans\":true}",
+    "endRedirectUrl": null,
+    "studyEntryMsg": null,
+    "componentList": [
+      {
+        "uuid": "9c847fa0-c338-4a17-8cc3-21982e80ce2b",
+        "title": "Framing Effect",
+        "htmlFilePath": "index.html",
+        "reloadable": false,
+        "active": true,
+        "comments": null,
+        "componentInput": null
+      }
+    ],
+    "batchList": [
+      {
+        "uuid": "797675c9-2f1f-48f3-b1ed-110352126dec",
+        "title": "Default",
+        "active": true,
+        "maxActiveMembers": null,
+        "maxTotalMembers": null,
+        "maxTotalWorkers": null,
+        "comments": null,
+        "batchInput": null,
+        "allowedWorkerTypes": [
+          "GeneralMultiple",
+          "PersonalMultiple",
+          "Jatos",
+          "PersonalSingle"
+        ]
+      }
+    ],
+    "config": {}
+  }
+}

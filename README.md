@@ -1,12 +1,14 @@
 # JATOS example studies
 
-The JATOS team has published 27 examples in the [JATOS Study Catalog](https://jatos.org/Study-Catalog?examples=1). Choose a study below to download its `.jzip`, or follow the source link to see how it works.
+Choose from 37 examples by the JATOS team. Download a `.jzip` below or follow its source link to see how it works.
+
+The [JATOS Study Catalog](https://jatos.org/Study-Catalog?examples=1) currently lists 27 of these studies. The ten research workflows are new in the planned `v0.3` release.
 
 ## Quick start
 
 1. In JATOS, choose **Import Study** and select the `.jzip` file.
 2. Open **Description** for instructions, settings and scoring.
-3. Click **Run** for an individual study. For a group demo, use the dropdown next to **Run** and choose the layout listed below.
+3. Click **Run** for an individual study. For The Forgetting Curve, use a **Personal Multiple** link instead. For a group demo, use the dropdown next to **Run** and choose the layout listed below.
 
 If you have a local copy of this repository, choose **My studies → + → From local folder** and select the folder containing `study.jas` and `assets/`.
 
@@ -14,7 +16,7 @@ These are teaching examples. Use synthetic responses for testing and validate th
 
 ## 8 individual studies
 
-Tested on JATOS 3.11.3 and 4.0.0 with a physical keyboard. The catalog links to [v0.1](https://github.com/JATOS/JATOS_example_studies/tree/v0.1).
+Tested on JATOS 3.11.3 and 4.0.0 with a physical keyboard.
 
 | Study | Task | Editable source |
 |---|---|---|
@@ -29,7 +31,7 @@ Tested on JATOS 3.11.3 and 4.0.0 with a physical keyboard. The catalog links to 
 
 ## 19 group studies
 
-**Requires JATOS 4.0 or later.** The catalog links to [v0.2.1](https://github.com/JATOS/JATOS_example_studies/tree/v0.2.1).
+**Requires JATOS 4.0 or later.**
 
 For a demo, JATOS opens one panel per participant in the same browser tab. Click the **Join** button in each panel. Finish or withdraw from an earlier demo first so participants join the same group.
 
@@ -56,3 +58,20 @@ For participants on separate devices, share the same **General Multiple** link f
 | [Emergency Evacuation](emergency-evacuation/Emergency-Evacuation.jzip) | **Run 2x2** | Choose among three exits with queues and one blocked route. | [HTML](emergency-evacuation/assets/index.html) |
 | [Collective Foraging](collective-foraging/Collective-Foraging.jzip) | **Run 2x2** | Search for hidden berries with or without seeing other players’ search locations. | [HTML](collective-foraging/assets/index.html) |
 | [Space Crew](space-crew/Space-Crew.jzip) | **Run 2x2** | Coordinate navigation, flight, power and defenses through crew chat. | [HTML](space-crew/assets/index.html) |
+
+## 10 research workflows
+
+**Requires JATOS 4.0 or later.** Multi-component studies have a separate HTML file for each component.
+
+| Study | What it demonstrates | Editable source |
+|---|---|---|
+| [Framing Effect](framing-effect/Framing-Effect.jzip) | Balance gain and loss frames across starts with the Batch Session. | [HTML](framing-effect/assets/index.html) |
+| [Task Order Effects](task-order-effects/Task-Order-Effects.jzip) | Counterbalance Stroop and Flanker across participants. Use a keyboard. | [Components](task-order-effects/assets/) |
+| [The Forgetting Curve](forgetting-curve/Forgetting-Curve.jzip) | Reuse one Personal Multiple link for three visits. | [HTML](forgetting-curve/assets/index.html) |
+| [Chinese Whispers](chinese-whispers/Chinese-Whispers.jzip) | Pass a drawing to the next participant through the Batch Session. | [HTML](chinese-whispers/assets/index.html) |
+| [Drawing from Memory](drawing-from-memory/Drawing-from-Memory.jzip) | Upload a drawing as a PNG result file. | [HTML](drawing-from-memory/assets/index.html) |
+| [Picture Naming](picture-naming/Picture-Naming.jzip) | Record and upload spoken responses. Use a microphone over HTTPS or localhost. | [HTML](picture-naming/assets/index.html) |
+| [Mixed Framework Study](mixed-framework-study/Mixed-Framework-Study.jzip) | Combine lab.js, jsPsych 8 and plain HTML using the Study Session. Use a keyboard. | [Components](mixed-framework-study/assets/) |
+| [Complete Online Experiment](complete-online-experiment/Complete-Online-Experiment.jzip) | Run consent, random assignment, recall, a questionnaire and debriefing. | [Components](complete-online-experiment/assets/) |
+| [Mouse Tracking](mouse-tracking/Mouse-Tracking.jzip) | Save each cursor path as the task progresses. Use a mouse or trackpad. | [HTML](mouse-tracking/assets/index.html) |
+| [Adaptive Memory Training](adaptive-memory-training/Adaptive-Memory-Training.jzip) | Route participants to shorter or longer sequences based on recall. | [Components](adaptive-memory-training/assets/) |

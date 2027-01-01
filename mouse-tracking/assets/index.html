@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mouse Tracking</title>
+  <script src="jatos.slim.min.js"></script>
+  <style>
+* { box-sizing: border-box }
+body { margin: 0; background: #eff3fc; color: #172e4b; font: 19px/1.5 system-ui, sans-serif }
+main { min-height: 100vh; display: grid; place-items: center; outline: none }
+article { width: min(620px, 92vw); margin: 50px auto }
+small { color: #304ea6; font-weight: bold; letter-spacing: .12em }
+h1 { font-size: clamp(32px, 5vw, 46px); line-height: 1.15; margin: 12px 0 }
+.example { padding: 20px; background: white; border-radius: 16px; text-align: center }
+.target { font: bold 56px Arial, sans-serif; text-align: center }
+button { font: inherit; font-weight: bold; background: #304ea6; color: white; border: 0; padding: 13px 22px; border-radius: 10px; cursor: pointer }
+button:hover { background: #193575 }
+#board { position: relative; height: min(60vh, 480px); background: white; border-radius: 20px; margin-top: 16px }
+#board button { position: absolute; top: 16px; font-size: clamp(14px, 3vw, 19px); padding: 14px }
+#left { left: 4% }
+#right { right: 4% }
+#board #go { top: auto; bottom: 16px; left: 50%; transform: translateX(-50%); background: #146b68 }
+#cue { position: absolute; inset: 42% 0 auto; text-align: center; font-size: 24px }
+#cue strong { font-size: 54px }
+button:disabled { opacity: .55 }
+  </style>
+</head>
+<body>
+<main>Connecting to JATOS…</main>
+<script>
+const main = document.querySelector('main')
+
+function page(title, content) {
+  main.innerHTML = `<article><small>MOUSE TRACKING</small><h1>${title}</h1>${content}</article>`
+}
+
+function error() {
+  main.textContent = 'Could not save or continue. Please contact the researcher.'
+}
+
+function start(component) {
+  if (!window.jatos?.onLoad) {
+    main.textContent = 'This study requires JATOS 4.0 or later. Check your version and connection.'
+    return
+  }
+  jatos.onLoad(() => {
+    jatos.addAbortButton({text: 'Withdraw', tooltip: 'Stop and discard this run', confirmText: 'Stop and discard this run?'})
+    component(jatos.studySessionData)
+  })
+}
+
+  async function finish(message) {
+    main.textContent = 'Saving…'
+    try {
+      document.querySelector('[title="Stop and discard this run"]')?.remove()
+      await jatos.endStudyWithoutRedirect(true)
+      page('Thank you!', message)
+      if (jatos.workerType === 'Jatos') {
+        const end = document.createElement('button')
+        end.textContent = 'End'
+        end.onclick = () => {
+          end.disabled = true
+          // Let the Run menu return to the study page after all panels finish.
+          if (window.self !== window.top && typeof parent.onIframeComplete === 'function') {
+            parent.onIframeComplete(jatos.urlQueryParameters.frameId, jatos.studyId)
+          } else {
+            window.location.href = `${jatos.urlBasePath}jatos/${jatos.studyId}`
+          }
+        }
+        main.querySelector('article').append(end)
+      }
+    } catch { error() }
+  }
+
+  start(() => {
+    const {sets = 1} = jatos.studyJsonInput || {}
+    if (!Number.isInteger(sets) || sets < 1 || sets > 10) {
+      main.textContent = 'Set sets to a whole number from 1 to 10 in Study JSON Input.'
+      return
+    }
+
+    // Shuffle the eight numbers in each set without replacement.
+    const numbers = []
+    for (let i = 0; i < sets; i++) {
+      const pool = [1, 2, 3, 4, 6, 7, 8, 9]
+      while (pool.length) {
+        const index = Math.floor(Math.random() * pool.length)
+        numbers.push(pool.splice(index, 1)[0])
+      }
+    }
+
+    let trial = 0
+    let score = 0
+    let attempt = 0
+    page('Which side of five?', `
+      <p>Use a mouse or trackpad. Click Start at the bottom, then move directly to the correct answer and click it.</p>
+      <p class="example">For 3, choose <b>Less than 5</b> on the left.<br>For 8, choose <b>More than 5</b> on the right.</p>
+      <p>We record your cursor path and choice on each of ${numbers.length} trials. Stay in this tab and keep the window size fixed. If interrupted or taking over 30 seconds, repeat that trial.</p>
+      <button>Begin</button>`)
+    main.querySelector('button').onclick = prepare
+
+    function prepare() {
+      const number = numbers[trial]
+      main.innerHTML = `<article><small>TRIAL ${trial + 1} OF ${numbers.length}</small>
+        <div id="board">
+          <button id="left" disabled>Less than 5</button>
+          <button id="right" disabled>More than 5</button>
+          <div id="cue">Click Start</div>
+          <button id="go">Start</button>
+        </div></article>`
+      const board = document.querySelector('#board')
+      const go = document.querySelector('#go')
+      const left = document.querySelector('#left')
+      const right = document.querySelector('#right')
+      const path = []
+      let rect, onset, lastTime, timer
+      const tracking = new AbortController()
+      const options = {signal: tracking.signal}
+
+      // Measure from the board's top left. Always include both clicks.
+      function record(event) {
+        lastTime = Math.round(performance.now() - onset)
+        path.push({ms: lastTime, x: Math.round(event.clientX - rect.left),
+          y: Math.round(event.clientY - rect.top)})
+      }
+      function move(event) {
+        if (performance.now() - onset - lastTime >= 16) record(event)
+      }
+
+      go.onclick = event => {
+        if (!event.detail || event.pointerType === 'touch') {
+          document.querySelector('#cue').textContent = 'Use a mouse or trackpad'
+          return
+        }
+        go.hidden = true
+        rect = board.getBoundingClientRect()
+        document.querySelector('#cue').innerHTML = `<strong>${number}</strong>`
+        onset = performance.now()
+        record(event)
+        attempt++
+        document.addEventListener('mousemove', move, options)
+        window.addEventListener('resize', () => save(null, 'resize'), options)
+        document.addEventListener('visibilitychange', () => {
+          if (document.hidden) save(null, 'tab hidden')
+        }, options)
+        timer = setTimeout(() => save(null, 'timeout'), 30000)
+        left.disabled = right.disabled = false
+      }
+
+      left.onclick = right.onclick = event => {
+        if (!event.detail || event.pointerType === 'touch') return
+        if (performance.now() - onset >= 30000) return save(null, 'timeout')
+        record(event)
+        save(event.currentTarget.id, null)
+      }
+
+      async function save(choice, interruption) {
+        if (tracking.signal.aborted) return
+        tracking.abort()
+        clearTimeout(timer)
+        const correct = interruption ? null : choice === (number < 5 ? 'left' : 'right')
+        if (correct) score++
+        const result = {trial: trial + 1, attempt, number, choice, correct, interruption,
+          rtMs: interruption ? null : lastTime,
+          width: rect.width, height: rect.height, path}
+        main.textContent = 'Saving…'
+        try {
+          // One JSON line per attempt. Never overwrite the earlier paths.
+          await jatos.appendResultData(JSON.stringify(result) + '\n')
+          if (interruption) {
+            page('Trial interrupted', '<p>This attempt was saved separately and will not count. Try the same number again.</p><button>Retry</button>')
+            main.querySelector('button').onclick = prepare
+            return
+          }
+          trial++
+          attempt = 0
+          if (trial < numbers.length) prepare()
+          else finish(`<p>You got ${score} of ${numbers.length} correct. All cursor paths were saved.</p>`)
+        } catch { error() }
+      }
+    }
+  })
+</script>
+</body>
+</html>

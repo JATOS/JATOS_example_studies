@@ -52,7 +52,7 @@
       screenBox.textContent = 'Check Study JSON Input against the study description.'
       return
     }
-    jatos.addAbortButton({text:'Withdraw', confirmText:'Stop and discard this run?', style:'color:white;text-shadow:none;opacity:0.9;font-size:16px'})
+    jatos.addAbortButton({text:'Withdraw', tooltip: 'Stop and discard this run', confirmText:'Stop and discard this run?', style:'color:white;text-shadow:none;opacity:0.9;font-size:16px'})
     screenBox.innerHTML = `<h1>Protect the four houses</h1>
       <p>Tap a flame to put it out. Each fire costs one unit of water. Tap a blue droplet to refill your tank of ${tankSize}. Either action takes ${actionSeconds} s. A colored outline means a teammate is on the way.</p>
       <p>Every ${spreadSeconds} s each fire can spread to one neighboring square. Houses reached by fire are lost. Cleared squares stop the spread.</p>
@@ -325,12 +325,32 @@
           extinguished:player.extinguished, refills:player.refills, teamExtinguished:board.cleared.length,
           housesSaved, firesRemaining:board.fires.length, reason, events
         })
+        document.querySelector('[title="Stop and discard this run"]')?.remove()
         await jatos.endStudyWithoutRedirect(true)
         screenBox.textContent = 'Task complete. Thank you! You can close this tab.'
+        addEndButton(screenBox)
       } catch {
         screenBox.textContent = 'Saving could not be confirmed. Please contact the researcher.'
       }
     }
+  }
+
+  function addEndButton(container) {
+    if (jatos.workerType !== 'Jatos') return
+    const button = document.createElement('button')
+    button.textContent = 'End'
+    button.style.display = 'block'
+    button.style.margin = '16px auto 0'
+    button.onclick = () => {
+      button.disabled = true
+      if (window.self !== window.top && typeof parent.onIframeComplete === 'function') {
+        parent.onIframeComplete(jatos.urlQueryParameters.frameId, jatos.studyId)
+      } else {
+        const base = jatos.urlBasePath ?? location.pathname.split('/publix/')[0] + '/'
+        location.href = base + 'jatos/' + jatos.studyId
+      }
+    }
+    container.append(button)
   }
 </script>
 </body>

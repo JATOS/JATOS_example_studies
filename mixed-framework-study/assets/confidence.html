@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Confidence (plain HTML)</title>
+  <script src="jatos.slim.min.js"></script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>Connecting to JATOS…</main>
+<script src="common.js"></script>
+<script>
+  start(session => {
+    // A plain HTML question uses the score passed back by jsPsych.
+    page('How many did you get right?', `
+      <p>Estimate your score before seeing the results.</p>
+      <form><label>Correct out of 8 <input type="number" min="0" max="8" required></label>
+      <br><button>Submit</button></form>`)
+    main.querySelector('form').onsubmit = event => {
+      event.preventDefault()
+      const estimate = main.querySelector('input').valueAsNumber
+      const score = session.score
+      finish({estimate, score}, `<p>You estimated ${estimate} out of 8. You got ${score} right.</p>`)
+    }
+  })
+
+  async function finish(result, message) {
+    main.textContent = 'Saving…'
+    try {
+      await jatos.submitResultData(result)
+      document.querySelector('[title="Stop and discard this run"]')?.remove()
+      await jatos.endStudyWithoutRedirect(true)
+      page('Thank you!', message)
+      if (jatos.workerType === 'Jatos') {
+        const end = document.createElement('button')
+        end.textContent = 'End'
+        end.onclick = () => {
+          end.disabled = true
+          // Let the Run menu return to the study page after all panels finish.
+          if (window.self !== window.top && typeof parent.onIframeComplete === 'function') {
+            parent.onIframeComplete(jatos.urlQueryParameters.frameId, jatos.studyId)
+          } else {
+            window.location.href = `${jatos.urlBasePath}jatos/${jatos.studyId}`
+          }
+        }
+        main.querySelector('article').append(end)
+      }
+    } catch { error() }
+  }
+</script>
+</body>
+</html>

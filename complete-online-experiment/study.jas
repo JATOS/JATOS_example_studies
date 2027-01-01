@@ -1,0 +1,74 @@
+{
+  "version": "3",
+  "data": {
+    "uuid": "2f0fced3-37ec-4729-93fe-d42e120c8fab",
+    "title": "Complete Online Experiment",
+    "description": "# Complete Online Experiment\n\n**Requires JATOS 4.0 or later.** Run a digit memory experiment from consent and random assignment through recall, a strategy question and debriefing.\n\n## Try it\nClick **Run** on the study page. Agree to participate, memorize nine digits, enter them in order and select a strategy. Declining aborts the run. Replace the demonstration consent and debriefing with study-specific information before recruitment.\n\nEach consenting start independently has a 50% chance of seeing three groups of three digits. The rest see one continuous string. Group sizes may differ. The Study Session carries condition and score. Set displayMs to 500–15000 ms for the full sequence.\n\n**Consent and Assignment** records agreement and condition. **Memory Task** saves the sequence and answer as strings to preserve leading zeros, duration and the number of correct positions out of nine. **Post-Experiment Questionnaire** records the selected strategy and condition. **Feedback and Debriefing** saves the score and condition used for feedback and explains the comparison. Compare mean scores across conditions. A single random sequence per person makes this a noisy demonstration.\n\nInspired by Miller (1956), [The magical number seven, plus or minus two](https://doi.org/10.1037/h0043158).\n\n## Edit\nKeep the four components in order. Edit each component in its own file in assets, in order — consent.html, memory.html, questionnaire.html and debriefing.html. They share style.css and common.js. Try this Study JSON Input\n\n```json\n{\"displayMs\": 3000}\n```\n\nJoin component results by JATOS study result ID.\n\nJATOS team · [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0.txt).",
+    "groupStudy": false,
+    "groupSessionWriteScope": "SHARED",
+    "linearStudy": true,
+    "allowPreview": false,
+    "dirName": "complete-online-experiment",
+    "comments": null,
+    "studyInput": "{\"displayMs\":4000}",
+    "endRedirectUrl": null,
+    "studyEntryMsg": null,
+    "componentList": [
+      {
+        "uuid": "6dd12b39-3a8c-47fd-8fbb-851e2c2c26d9",
+        "title": "Consent and Assignment",
+        "htmlFilePath": "consent.html",
+        "reloadable": false,
+        "active": true,
+        "comments": null,
+        "componentInput": null
+      },
+      {
+        "uuid": "e8d014a4-62bc-4fd2-abdd-3b32c28e0e1b",
+        "title": "Memory Task",
+        "htmlFilePath": "memory.html",
+        "reloadable": false,
+        "active": true,
+        "comments": null,
+        "componentInput": null
+      },
+      {
+        "uuid": "66b81dd8-c4c3-4585-a7e2-b72b2ed52888",
+        "title": "Post-Experiment Questionnaire",
+        "htmlFilePath": "questionnaire.html",
+        "reloadable": false,
+        "active": true,
+        "comments": null,
+        "componentInput": null
+      },
+      {
+        "uuid": "f3814317-c1fe-4592-82ab-434a7a280553",
+        "title": "Feedback and Debriefing",
+        "htmlFilePath": "debriefing.html",
+        "reloadable": false,
+        "active": true,
+        "comments": null,
+        "componentInput": null
+      }
+    ],
+    "batchList": [
+      {
+        "uuid": "2c5af22c-c482-47bb-92ea-df355a4940c0",
+        "title": "Default",
+        "active": true,
+        "maxActiveMembers": null,
+        "maxTotalMembers": null,
+        "maxTotalWorkers": null,
+        "comments": null,
+        "batchInput": null,
+        "allowedWorkerTypes": [
+          "GeneralMultiple",
+          "PersonalMultiple",
+          "Jatos",
+          "PersonalSingle"
+        ]
+      }
+    ],
+    "config": {}
+  }
+}

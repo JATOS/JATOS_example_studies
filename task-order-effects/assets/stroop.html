@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Stroop</title>
+  <script src="jatos.slim.min.js"></script>
+  <script src="jspsych.js"></script>
+  <script src="keyboard.js"></script>
+  <script src="task.js"></script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>Connecting to JATOS…</main>
+<script src="common.js"></script>
+<script>
+  start(() => showTask({
+    name: 'Stroop',
+    keyLabels: ['R', 'B'],
+    instruction: 'Respond to the ink color. Ignore the word.',
+    labels: ['Red', 'Blue'], keys: ['r', 'b'],
+    stimulus: (target, cue) => `<span style="color:${target === 0 ? '#bf2626' : '#1751ba'}">${cue === 0 ? 'RED' : 'BLUE'}</span>`
+  }))
+</script>
+</body>
+</html>

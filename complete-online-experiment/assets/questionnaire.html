@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Post-Experiment Questionnaire</title>
+  <script src="jatos.slim.min.js"></script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>Connecting to JATOS…</main>
+<script src="common.js"></script>
+<script>
+  start(session => {
+    // Ask about strategy before explaining the two conditions.
+    page('How did you remember?', `
+      <form><label>Which strategy did you use most?<br>
+      <select required>
+        <option value="">Choose one</option>
+        <option>Grouping digits</option><option>Repeating them silently</option>
+        <option>Picturing them</option><option>Other or none</option><option>Prefer not to say</option>
+      </select></label><br><button>Submit</button></form>`)
+    main.querySelector('form').onsubmit = event => {
+      event.preventDefault()
+      const strategy = main.querySelector('select').value
+      next({condition: session.condition, strategy})
+    }
+  })
+</script>
+</body>
+</html>

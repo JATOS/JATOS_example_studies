@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Word pairs</title>
+  <script src="jatos.slim.min.js"></script>
+  <style>
+    * { box-sizing: border-box }
+    body { margin: 0; background: #f5f3ed; color: #23395a; font: 18px/1.5 system-ui,sans-serif }
+    main { width: min(620px,90vw); margin: 10vh auto 80px }
+    small { font-weight: bold; color: #485c80; letter-spacing: .12em }
+    h1 { font: bold clamp(32px,6vw,46px)/1.15 Georgia,serif; margin: 16px 0 }
+    .card { padding: 32px 12px; background: white; border-radius: 18px; text-align: center;
+      font: bold clamp(26px,6vw,44px) Georgia,serif; box-shadow: 0 5px 0 #e3ded2; margin: 24px 0 }
+    .card span { color: #a54b27; padding: 0 10px }
+    input,button { font: inherit; border-radius: 10px; padding: 12px 20px }
+    input { width: 100%; margin: 8px 0 20px; border: 1px solid #71829a }
+    button { background: #234571; color: white; font-weight: bold; border: 0; cursor: pointer }
+    button:hover { background: #153152 }
+    :focus-visible { outline: 3px solid #b45b34; outline-offset: 3px }
+  </style>
+</head>
+<body>
+<main aria-live="polite">Connecting to JATOS…</main>
+<script type="module">
+  // Minimum waits after visits 1 and 2, in seconds. Keep settings and pairs fixed across visits.
+  const defaults = {waitSeconds: [30, 60]}
+  const pairs = [
+    ['river', 'button'], ['candle', 'garden'], ['pillow', 'lemon'],
+    ['window', 'horse'], ['pencil', 'cloud'], ['ladder', 'shell']
+  ]
+  const main = document.querySelector('main')
+  let key, progress, visit, waitSeconds, learnedAt, recallAt
+  const trials = []
+
+  if (!window.jatos?.onLoad) {
+    main.textContent = 'Could not load jatos.slim.min.js. This study requires JATOS 4.0 or later. Check your version and connection.'
+  } else jatos.onLoad(() => {
+    jatos.addAbortButton({text: 'Withdraw', confirmText: 'Stop and discard this run?',
+      tooltip: 'Discard this visit', style: 'color:#23395a;font-size:16px'})
+    if (jatos.workerType !== 'PersonalMultiple') {
+      main.textContent = 'Open Study Links and create a Personal Multiple link. Use that same link for all three visits. Click End to leave this preview.'
+      addEndButton(main, true)
+      return
+    }
+    waitSeconds = jatos.studyJsonInput?.waitSeconds ?? defaults.waitSeconds
+    if (!Array.isArray(waitSeconds) || waitSeconds.length !== 2 ||
+        !waitSeconds.every(s => Number.isInteger(s) && s >= 1 && s <= 31536000)) {
+      main.textContent = 'Check Study JSON Input. Provide two waits in whole seconds (1 to 31536000).'
+      return
+    }
+
+    // The same Personal Multiple link supplies the same worker ID on every visit.
+    key = 'memory_' + jatos.workerId
+    progress = jatos.batchSession.get(key) || {completed: 0}
+    visit = progress.completed + 1
+    learnedAt = progress.learnedAt
+    welcome()
+  })
+
+  function welcome() {
+    if (visit > 3) {
+      document.querySelector('[title="Discard this visit"]')?.remove()
+      jatos.abortStudyWithoutRedirect('All visits already completed')
+      main.innerHTML = '<h1>All three visits are complete.</h1><p>Thank you! You can close this tab.</p>'
+      return
+    }
+    if (Date.now() < progress.nextAt) {
+      main.innerHTML = `<h1>Visit ${visit} opens later</h1>
+        <p>Return with your same link at or after ${new Date(progress.nextAt).toLocaleString()}.</p>
+        <button>Check again</button>`
+      main.querySelector('button').onclick = welcome
+      return
+    }
+    const intro = visit === 1
+      ? 'Study each pair once. Then you’ll see the first word and try to remember its partner. Return twice using the same private link.'
+      : 'Try to remember the partners from your first visit. You won’t see the pairs again.'
+    main.innerHTML = `<small>VISIT ${visit} OF 3</small><h1>Word pairs</h1>
+      <p>${intro} Please don’t take notes or look up answers.</p>
+      <p>We record your answers and response times. You can withdraw until you click Save visit. This discards only this visit.</p>
+      <button>${visit === 1 ? 'Learn pairs' : 'Start recall'}</button>`
+    main.querySelector('button').onclick = () => visit === 1 ? learn(0) : startRecall()
+  }
+
+  function learn(index) {
+    const [cue, target] = pairs[index]
+    const last = index === pairs.length - 1
+    main.innerHTML = `<small>LEARN · ${index + 1} OF ${pairs.length}</small>
+      <h1>Remember this pair</h1>
+      <div class="card">${cue} <span>→</span> ${target}</div>
+      <button>${last ? 'Start recall' : 'Next pair'}</button>`
+    main.querySelector('button').onclick = () => last ? startRecall() : learn(index + 1)
+  }
+
+  function startRecall() {
+    recallAt = Date.now()
+    if (visit === 1) learnedAt = recallAt
+    // Draw without replacement. Give no feedback between visits.
+    const remaining = pairs.slice()
+    function ask() {
+      const index = Math.floor(Math.random() * remaining.length)
+      const [cue, target] = remaining.splice(index, 1)[0]
+      main.innerHTML = `<small>VISIT ${visit} · RECALL ${trials.length + 1} OF ${pairs.length}</small>
+        <h1>Which word went with this one?</h1>
+        <div class="card">${cue} <span>→</span> ?</div>
+        <form autocomplete="off">
+          <label>Partner word (leave blank to skip)
+            <input maxlength="40" autocapitalize="off" autocorrect="off" spellcheck="false">
+          </label>
+          <button>${remaining.length ? 'Next word' : 'Save visit'}</button>
+        </form>`
+      const input = main.querySelector('input')
+      input.focus()
+      const start = performance.now()
+      main.querySelector('form').onsubmit = event => {
+        event.preventDefault()
+        const response = input.value.trim().toLowerCase()
+        trials.push({cue, target, response, correct: response === target, rtMs: Math.round(performance.now() - start)})
+        if (remaining.length) ask()
+        else save()
+      }
+    }
+    ask()
+  }
+
+  async function save() {
+    document.querySelector('[title="Discard this visit"]')?.remove()
+    main.textContent = 'Saving… Keep this tab open.'
+    const correct = trials.filter(t => t.correct).length
+    const elapsedSeconds = (recallAt - learnedAt) / 1000
+    const nextAt = visit < 3 ? Date.now() + waitSeconds[visit - 1] * 1000 : null
+    try {
+      await jatos.submitResultData({visit, waitSeconds, elapsedSeconds, correct, total: pairs.length, trials})
+    } catch {
+      // Submitting again replaces the same result. Progress has not changed yet.
+      main.innerHTML = '<p>Could not confirm the upload. Check your connection and retry in this tab.</p><button>Retry save</button>'
+      main.querySelector('button').onclick = save
+      return
+    }
+    try {
+      await advance({completed: visit, learnedAt, nextAt})
+      await jatos.endStudyWithoutRedirect(true)
+      main.innerHTML = nextAt
+        ? `<h1>Visit ${visit} saved</h1><p>Close this tab and reopen the same private link at or after <strong>${new Date(nextAt).toLocaleString()}</strong>.</p>`
+        : '<h1>All three visits are complete.</h1><p>Thank you! We compare recall over time to study how memories change. You can close this tab.</p>'
+      addEndButton(main)
+    } catch {
+      main.textContent = 'Your answers were uploaded, but visit ' + visit + ' could not be confirmed. Contact the researcher before reopening your link.'
+    }
+  }
+
+  // Batch Session is shared. Store progress only, never answers or scores.
+  async function advance(next) {
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const completed = jatos.batchSession.get(key)?.completed ?? 0
+      if (completed !== visit - 1) throw new Error('Visit already saved')
+      try {
+        await jatos.batchSession.set(key, next)
+        return
+      } catch (error) {
+        // Another participant updated the batch. Recheck our own progress before retrying.
+        if (!/Version mismatch|Concurrent update conflict/.test(String(error))) throw error
+        await new Promise(resolve => setTimeout(resolve, 100 + Math.random() * 150))
+      }
+    }
+    throw new Error('Batch busy')
+  }
+
+  function addEndButton(container, preview = false) {
+    if (jatos.workerType !== 'Jatos') return
+    const button = document.createElement('button')
+    button.textContent = 'End'
+    button.style.display = 'block'
+    button.style.margin = '16px auto 0'
+    button.onclick = async () => {
+      button.disabled = true
+      if (preview) {
+        try {
+          await jatos.abortStudyWithoutRedirect('Development preview closed')
+        } catch {
+          button.disabled = false
+          return
+        }
+      }
+      if (window.self !== window.top && typeof parent.onIframeComplete === 'function') {
+        parent.onIframeComplete(jatos.urlQueryParameters.frameId, jatos.studyId)
+      } else {
+        const base = jatos.urlBasePath ?? location.pathname.split('/publix/')[0] + '/'
+        location.href = base + 'jatos/' + jatos.studyId
+      }
+    }
+    container.append(button)
+  }
+</script>
+</body>
+</html>

@@ -35,9 +35,9 @@
         "comments": null,
         "batchInput": null,
         "allowedWorkerTypes": [
-          "Jatos",
-          "PersonalMultiple",
           "GeneralMultiple",
+          "PersonalMultiple",
+          "Jatos",
           "PersonalSingle"
         ]
       }

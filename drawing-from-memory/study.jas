@@ -1,0 +1,47 @@
+{
+  "version": "3",
+  "data": {
+    "uuid": "d83711d9-af7a-4803-97b2-58aa52acfdf8",
+    "title": "Drawing from Memory",
+    "description": "# Drawing from Memory\n\n**Requires JATOS 4.0 or later with result file uploads enabled.**\n\n## Try it\nClick **Run** and **Show drawing**. Study the figure for five seconds. When it disappears, reproduce it from memory with a mouse or finger. **Undo** removes the last stroke. Click **Save drawing** and wait for confirmation.\n\n## Results\nOpen the study results and download the result files. Each component result has its own drawing.png, a 600 × 360 image on a white background. Use the component result ID to match the file with its JSON data. These include filename, viewSeconds, strokeCount after undo and drawingMs from the blank canvas appearing to the save click.\n\nCompare which lines, intersections and spatial relationships participants reproduce. There is no automatic score. This original teaching task uses a single figure and self-paced drawing.\n\n## Edit\nExample Study JSON Input:\n\n```json\n{\"viewSeconds\":2}\n```\n\nSet viewSeconds to a whole number from 1 to 60. Edit the figure in assets/index.html. Each stroke connects a sequence of x and y coordinates measured from the top left. The canvas creates a PNG and jatos.uploadResultFile attaches it to the result.\n\n## Reference and license\nInspired by the visual reproduction tasks in F. C. Bartlett (1932), *Remembering*. Original figure and activity by the JATOS team.\n\n[Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0.txt)",
+    "groupStudy": false,
+    "groupSessionWriteScope": "SHARED",
+    "linearStudy": true,
+    "allowPreview": false,
+    "dirName": "drawing-from-memory",
+    "comments": null,
+    "studyInput": "{\"viewSeconds\":5}",
+    "endRedirectUrl": null,
+    "studyEntryMsg": null,
+    "componentList": [
+      {
+        "uuid": "5c70e35f-4b37-4d90-9642-802780f7a725",
+        "title": "Drawing from Memory",
+        "htmlFilePath": "index.html",
+        "reloadable": false,
+        "active": true,
+        "comments": null,
+        "componentInput": null
+      }
+    ],
+    "batchList": [
+      {
+        "uuid": "b28725dd-e68b-4f09-9006-46f04e6297b7",
+        "title": "Default",
+        "active": true,
+        "maxActiveMembers": null,
+        "maxTotalMembers": null,
+        "maxTotalWorkers": null,
+        "comments": null,
+        "batchInput": null,
+        "allowedWorkerTypes": [
+          "GeneralMultiple",
+          "PersonalMultiple",
+          "Jatos",
+          "PersonalSingle"
+        ]
+      }
+    ],
+    "config": {}
+  }
+}
